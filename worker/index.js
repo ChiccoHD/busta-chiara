@@ -38,15 +38,16 @@ async function aiJSON(env, messages, ok) {
 }
 
 /* foglio dei turni: l'app manda un mosaico con una casella per giorno, numerata */
-const MOS_PROMPT = n => `L'immagine è una griglia di ${n} riquadri numerati da 1 a ${n}. In ogni riquadro, in alto c'è un numero nero (il giorno) e sotto, dentro il rettangolo, c'è una casella ritagliata da un foglio dei turni con una sigla: per esempio 1, 2, 3, 1a, 2a, 3a, 1al, 9a, 15.3al, 1L, 2L, 3P, 1P, R, RA, F, C, MRC, MC, M, CP, 104, Fv1, 1Point, un orario come 23:00 o 9:00, oppure niente (casella vuota). Alcune sigle finiscono con * o + (cambio turno).
+const MOS_PROMPT = (n, L) => `L'immagine è una griglia di ${n} riquadri numerati ${L ? 'con questi numeri, in ordine: ' + L.join(', ') : 'da 1 a ' + n}. In ogni riquadro, in alto c'è un numero nero (il giorno) e sotto, dentro il rettangolo, c'è una casella ritagliata da un foglio dei turni con una sigla: per esempio 1, 2, 3, 1a, 2a, 3a, 1al, 9a, 15.3al, 1L, 2L, 3P, 1P, R, RA, F, C, MRC, MC, M, CP, 104, Fv1, 1Point, un orario come 23:00 o 9:00, oppure niente (casella vuota). Alcune sigle finiscono con * o + (cambio turno).
 Per OGNI riquadro scrivi la sigla che vedi nel rettangolo, esattamente come è scritta (stesse lettere e numeri, maiuscole e minuscole, con * o + se ci sono). Non confondere il numero del giorno in alto con la sigla nel rettangolo.
-Rispondi SOLO con JSON valido: {"giorni": [{"g": 1, "c": "<sigla>"}, {"g": 2, "c": "<sigla>"}, …]} con tutti i ${n} giorni in ordine; usa "" se il rettangolo è vuoto.`;
-async function leggiTurni(env, img, n) {
+Rispondi SOLO con JSON valido: {"giorni": [{"g": 1, "c": "<sigla>"}, {"g": 2, "c": "<sigla>"}, …]} con tutti i ${n} riquadri in ordine (in "g" il numero scritto sopra il riquadro); usa "" se il rettangolo è vuoto.`;
+async function leggiTurni(env, img, n, lista) {
   if (!/^data:image\/(jpeg|png|webp);base64,/.test(img) || img.length > 3500000) return { errore: 'foto non valida' };
   if (!(n >= 28 && n <= 31)) return { errore: 'numero di giorni non valido' };
-  const r = await aiJSON(env, [{ role: 'user', content: [{ type: 'text', text: MOS_PROMPT(n) }, { type: 'image_url', image_url: { url: img } }] }], j => Array.isArray(j.giorni));
+  const L = Array.isArray(lista) ? lista.map(Number).filter(g => g >= 1 && g <= n).slice(0, 31) : null; // seconda lettura: solo i giorni rimasti senza sigla
+  const r = await aiJSON(env, [{ role: 'user', content: [{ type: 'text', text: MOS_PROMPT(L ? L.length : n, L) }, { type: 'image_url', image_url: { url: img } }] }], j => Array.isArray(j.giorni));
   if (r.errore) return r;
-  return { giorni: r.giorni.map(x => ({ g: Math.round(+x.g), c: String(x.c == null ? '' : x.c).trim().slice(0, 12) })).filter(x => x.g >= 1 && x.g <= 31 && x.c), modello: r.modello };
+  return { giorni: r.giorni.map(x => ({ g: Math.round(+x.g), c: String(x.c == null ? '' : x.c).trim().slice(0, 12) })).filter(x => x.g >= 1 && x.g <= 31 && x.c && (!L || L.includes(x.g))), modello: r.modello };
 }
 
 /* busta paga (testo del PDF o foto) */
@@ -82,7 +83,7 @@ export default {
       if (req.method !== 'POST') return json({ errore: 'metodo' }, 405);
       const b = await req.json().catch(() => ({})), uid = await whoCalls(env, u.origin, b.idToken);
       if (!uid) return json({ errore: 'Accesso scaduto: esci e rientra' }, 401);
-      if (u.pathname === '/api/turni') { const r = await leggiTurni(env, String(b.img || ''), Math.round(+b.mosaico) || 0); return json(r, r.errore ? 422 : 200); }
+      if (u.pathname === '/api/turni') { const r = await leggiTurni(env, String(b.img || ''), Math.round(+b.mosaico) || 0, b.lista); return json(r, r.errore ? 422 : 200); }
       if (u.pathname === '/api/busta') { const r = await leggiBusta(env, String(b.img || ''), b.testo); return json(r, r.errore ? 422 : 200); }
       return json({ errore: 'non trovato' }, 404);
     } catch (e) { return json({ errore: e.message }, 500); }
