@@ -1,0 +1,9 @@
+.git
+.gitignore
+wrangler.jsonc
+.assetsignore
+README.md
+firestore.rules
+worker
+node_modules
+.wrangler

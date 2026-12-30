@@ -1,0 +1,33 @@
+rules_version = '2';
+// Regole di sicurezza di Busta Chiara.
+// Da incollare in Firebase › Firestore Database › Regole, poi "Pubblica".
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+
+    // I dati di ognuno: turni, buste, file delle buste e impostazioni. Solo il proprietario.
+    match /users/{uid} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+      match /{coll}/{doc} {
+        allow read, write: if signedIn() && request.auth.uid == uid;
+      }
+    }
+
+    // Backup con codice: il contenuto è cifrato con il codice e il nome del documento è ricavato dal codice.
+    // Chiunque abbia fatto l'accesso può leggerlo solo se conosce il nome esatto (nessun elenco);
+    // lo crea e lo cancella solo chi lo ha fatto.
+    match /backup/{id} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if signedIn() && resource.data.uid == request.auth.uid;
+      match /parti/{n} {
+        allow get: if signedIn();
+        allow list: if false;
+        allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+        allow update, delete: if signedIn() && resource.data.uid == request.auth.uid;
+      }
+    }
+  }
+}
