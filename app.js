@@ -1,7 +1,7 @@
 'use strict';
 /* Busta Chiara — turni, buste paga e controllo della busta sui turni (ASM Taormina).
    Ognuno entra con il proprio account: i dati stanno in Firestore sotto users/{uid}. */
-const VER = '1.8.0';
+const VER = '1.9.0';
 
 /* ============ utilità ============ */
 const $ = s => document.querySelector(s);
@@ -481,16 +481,39 @@ function bpChart(B, y) {
   return `<div class="row" style="margin-bottom:4px"><b class="sp" style="font-size:14px">Netto e lordo, mese per mese</b></div><svg viewBox="0 0 ${W} ${H + 34}" style="width:100%;height:auto" role="img" aria-label="Netto e lordo mese per mese nel ${y}">${M.map((v, i) => { const x = i * bw + 4, hl = v.l / mx * H, hn = v.n / mx * H;
     return `${v.l ? `<rect x="${x}" y="${H - hl + 14}" width="${bw - 8}" height="${hl}" rx="5" style="fill:var(--pri-l)"/>` : ''}${v.n ? `<rect x="${x + 3}" y="${H - hn + 14}" width="${bw - 14}" height="${hn}" rx="4" style="fill:${v.x ? '#8B5CF6' : 'var(--pri)'}"/><text x="${x + (bw - 8) / 2}" y="${H - Math.max(hl, hn) + 9}" text-anchor="middle" font-size="9" font-weight="800" style="fill:var(--ink2)">${kE(v.n)}</text>` : ''}<text x="${x + (bw - 8) / 2}" y="${H + 28}" text-anchor="middle" font-size="10.5" font-weight="800" style="fill:var(--ink3)">${'GFMAMGLASOND'[i]}</text>`; }).join('')}</svg>
   <div class="row small" style="justify-content:center;gap:12px;font-weight:700;flex-wrap:wrap"><span class="row" style="gap:5px"><span style="width:10px;height:10px;border-radius:3px;background:var(--pri)"></span>Netto</span><span class="row" style="gap:5px"><span style="width:10px;height:10px;border-radius:3px;background:var(--pri-l)"></span>Lordo</span><span class="row" style="gap:5px"><span style="width:10px;height:10px;border-radius:3px;background:#8B5CF6"></span>Con 13ª/14ª</span></div>`; }
-function tfrCard(B, y) {
-  const c = cfg(), T = B.filter(d => num(d.tfr) && !bpExtra(d)), tot = T.reduce((a, d) => a + num(d.tfr), 0), allT = S.buste.filter(d => num(d.tfr) && !bpExtra(d)), totAll = allT.reduce((a, d) => a + num(d.tfr), 0);
-  const sw = `<div class="sg" style="margin:8px 0 6px;background:var(--bg)">${[['fondo', 'Fondo pensione'], ['azienda', 'In azienda']].map(([k, l]) => `<button data-tfrdove="${k}" class="${c.tfr === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+/* TFR: dove va (scelto all'accesso). Se passa dall'azienda al fondo, quello in azienda resta fermo a quanto maturato fino a quel mese
+   (o all'importo scritto a mano) e da quel mese in poi si spuntano i versamenti nel fondo */
+const bYm = d => `${d.anno}-${pad(+d.mese || 1)}`;
+function tfrInfo() { const c = cfg(), dove = c.tfrDove || '', T = S.buste.filter(d => num(d.tfr) && !bpExtra(d)), dal = dove === 'fondo' ? (c.tfrDal || '') : '';
+  const az = dove === 'azienda' ? T : T.filter(d => dal && bYm(d) < dal), fo = dove === 'fondo' ? T.filter(d => !dal || bYm(d) >= dal) : [];
+  const azTot = dove === 'fondo' && num(c.tfrAz) ? num(c.tfrAz) : az.reduce((a, d) => a + num(d.tfr), 0);
+  return { dove, dal, az, fo, azTot, man: dove === 'fondo' && !!num(c.tfrAz), fondo: d => dove === 'fondo' && fo.includes(d) }; }
+function tfrScelta() { const c = cfg(), t = today(), y0 = +t.slice(0, 4), dal = c.tfrDal || '';
+  openForm({ title: 'Dove va il tuo TFR?', saveLabel: 'Salva',
+    fields: [{ k: 'dove', l: 'Il TFR', type: 'seg', opts: [['azienda', 'Resta in azienda'], ['fondo', 'Va in un fondo pensione']] },
+      { k: 'h1', type: 'note', l: 'L\'app somma il TFR di ogni busta: è quello che hai accumulato in azienda.', show: v => v.dove === 'azienda' },
+      { k: 'prima', l: 'Prima stava in azienda?', type: 'seg', opts: [['no', 'No, sempre nel fondo'], ['si', 'Sì, poi l\'ho spostato']], show: v => v.dove === 'fondo' },
+      { k: 'dm', l: 'Va nel fondo dal mese', type: 'select', opts: MESI.map((m, i) => [String(i + 1), m]), show: v => v.dove === 'fondo' && v.prima === 'si' },
+      { k: 'dy', l: 'dell\'anno', type: 'select', opts: Array.from({ length: 12 }, (_, i) => [String(y0 - i), String(y0 - i)]), show: v => v.dove === 'fondo' && v.prima === 'si' },
+      { k: 'az', l: 'TFR rimasto in azienda (€, facoltativo)', type: 'number', ph: 'es. 250', show: v => v.dove === 'fondo' && v.prima === 'si' },
+      { k: 'h2', type: 'note', l: 'Se non lo scrivi, l\'app somma il TFR delle buste caricate prima di quel mese. Quella cifra resta ferma in azienda; dalle buste successive potrai segnare il TFR come versato nel fondo.', show: v => v.dove === 'fondo' && v.prima === 'si' }],
+    val: { dove: c.tfrDove || '', prima: dal ? 'si' : 'no', dm: String(dal ? +dal.slice(5) : +t.slice(5, 7)), dy: String(dal ? +dal.slice(0, 4) : y0), az: num(c.tfrAz) ? f2(c.tfrAz).replace(/\./g, '') : '' },
+    onSave: v => { if (!v.dove) return 'Scegli dove va il TFR';
+      if (v.dove === 'azienda') cfgSet({ tfrDove: 'azienda', tfrDal: '', tfrAz: 0 });
+      else if (v.prima === 'si') cfgSet({ tfrDove: 'fondo', tfrDal: `${v.dy}-${pad(+v.dm)}`, tfrAz: num(v.az) || 0 });
+      else cfgSet({ tfrDove: 'fondo', tfrDal: '', tfrAz: 0 });
+      toast('Impostazione del TFR salvata'); } }); }
+function tfrCard(B, y) { const I = tfrInfo(), F = I.fo.filter(d => +d.anno === y);
+  const cambia = `<button class="btn ghost" data-a="tfrScelta" style="margin:10px 0 0"><i class="ti ti-arrows-exchange"></i>${I.dove === 'azienda' ? 'Ho spostato il TFR in un fondo' : 'Cambia dove va il TFR'}</button>`;
   let body;
-  if (!T.length) body = `<p class="small" style="margin:4px 0 0">Nelle buste del ${y} non ho trovato il TFR del mese: puoi scriverlo aprendo una busta e toccando Modifica.</p>`;
-  else if (c.tfr === 'fondo') { const ok = T.filter(d => d.tfrOk), so = ok.reduce((a, d) => a + num(d.tfr), 0), no = T.filter(d => !d.tfrOk);
-    body = `<div class="row" style="gap:12px"><div class="sp"><b style="font-size:17px">${eur(so)} versati su ${eur(tot)}</b><div class="small">${ok.length} ${ok.length === 1 ? 'mese' : 'mesi'} su ${T.length} confermati${no.length ? ` · da verificare: ${no.map(d => bpExtra(d) || MESI3[(d.mese || 1) - 1]).join(', ')}` : ' · tutto versato'}</div></div></div><div class="rbar" style="margin-top:10px"><div style="width:${tot ? Math.round(so / tot * 100) : 0}%;background:var(--green)"></div></div>
-      <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:10px">${T.map(d => `<button class="pl" data-tfrok="${d.id}" style="${d.tfrOk ? 'background:var(--green-l);color:var(--green-d)' : 'background:var(--amber-l);color:var(--amber-d)'}"><i class="ti ${d.tfrOk ? 'ti-check' : 'ti-clock'}"></i> ${bpExtra(d) || MESI3[(d.mese || 1) - 1]} ${eur0(d.tfr)}</button>`).join('')}</div><p class="small" style="margin:8px 0 0">Tocca un mese quando vedi il versamento nel fondo.</p>`; }
-  else body = `<div class="gr2"><div><div class="small" style="font-weight:800">Maturato nel ${y}</div><b style="font-size:19px">${eur(tot)}</b></div><div><div class="small" style="font-weight:800">In tutte le buste caricate</div><b style="font-size:19px">${eur(totAll)}</b></div></div><p class="small" style="margin:8px 0 0">Quote mensili lorde, senza la rivalutazione annuale.</p>`;
-  return `<div class="sec"><i class="ti ti-pig-money"></i>TFR</div><div class="card">${sw}${body}</div>`; }
+  if (!I.dove) body = `<p style="margin:0 0 10px"><b>Dove va il tuo TFR?</b></p><div class="gr2"><button class="btn ghost" data-tfrset="azienda" style="margin:0"><i class="ti ti-building"></i>Resta in azienda</button><button class="btn ghost" data-tfrset="fondo" style="margin:0"><i class="ti ti-pig-money"></i>In un fondo</button></div>`;
+  else if (I.dove === 'azienda') body = `<div class="small" style="font-weight:800">TFR accumulato in azienda</div><b style="font-size:24px">${eur(I.azTot)}</b><div class="small">${I.az.length} ${I.az.length === 1 ? 'busta' : 'buste'} caricate · quote lorde, senza la rivalutazione annuale</div>${cambia}`;
+  else { const ok = F.filter(d => d.tfrOk), so = ok.reduce((a, d) => a + num(d.tfr), 0), tot = F.reduce((a, d) => a + num(d.tfr), 0), no = F.filter(d => !d.tfrOk);
+    body = (I.dal || I.man ? `<div class="row" style="gap:10px;padding:10px 12px;border-radius:14px;background:var(--bg);margin-bottom:12px"><i class="ti ti-lock" style="font-size:22px"></i><span class="sp"><span class="small" style="font-weight:800">Rimasto in azienda</span><b style="display:block;font-size:18px">${eur(I.azTot)}</b><span class="small">${I.man ? 'importo scritto da te' : 'maturato fino a ' + tmNome(ymAdd(I.dal, -1))} · non cambia più</span></span></div>` : '') +
+      (!F.length ? `<p class="small" style="margin:0">Nelle buste del ${y} non c'è ancora TFR da versare nel fondo.</p>` :
+      `<div class="sp"><b style="font-size:17px">${eur(so)} versati nel fondo su ${eur(tot)}</b><div class="small">${ok.length} ${ok.length === 1 ? 'mese' : 'mesi'} su ${F.length} confermati${no.length ? ` · da verificare: ${no.map(d => MESI3[(d.mese || 1) - 1]).join(', ')}` : ' · tutto versato'}</div></div><div class="rbar" style="margin-top:10px"><div style="width:${tot ? Math.round(so / tot * 100) : 0}%;background:var(--green)"></div></div>
+      <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:10px">${F.map(d => `<button class="pl" data-tfrok="${d.id}" style="${d.tfrOk ? 'background:var(--green-l);color:var(--green-d)' : 'background:var(--amber-l);color:var(--amber-d)'}"><i class="ti ${d.tfrOk ? 'ti-check' : 'ti-clock'}"></i> ${MESI3[(d.mese || 1) - 1]} ${eur0(d.tfr)}</button>`).join('')}</div><p class="small" style="margin:8px 0 0">Tocca un mese (o apri la busta) quando vedi il versamento nel fondo.</p>`) + cambia; }
+  return `<div class="sec"><i class="ti ti-pig-money"></i>TFR</div><div class="card">${body}</div>`; }
 function pgBadge(d) { if ((d.mensilita || 'ordinaria') !== 'ordinaria' || !d.mese) return ''; const ym = `${d.anno}-${pad(+d.mese)}`; if (pgOff(ym)) return ''; const D = pgDiff(ym); if (!D) return '';
   if (!D.K.length) return `<span class="pl" style="margin-top:4px;background:var(--green-l);color:var(--green-d);font-size:11px"><i class="ti ti-circle-check"></i> torna con i turni</span>`;
   const st = PG_ST[pgSt(ym).st]; return `<span class="pl" style="margin-top:4px;background:${st[1]};color:${st[2]};font-size:11px"><i class="ti ${st[3]}"></i> ${st[0]}</span>`; }
@@ -563,8 +586,10 @@ function bpView(id) { const d = S.buste.find(x => x.id === id); if (!d) return; 
   const kv = (l, v) => v ? `<div><div class="small" style="font-weight:800">${l}</div><b style="font-size:16px">${eur(v)}</b></div>` : '';
   sheet(`<div class="row" style="margin-bottom:10px"><h2 class="sp">${esc(bpNome(d))}</h2><button class="ib" data-a="sheetClose" aria-label="Chiudi"><i class="ti ti-x"></i></button></div>
     <div class="hero" style="margin-bottom:12px"><div class="lab">Netto in busta</div><div class="big">${num(d.netto) ? eur(d.netto) : '—'}</div>${bpAgg(d) ? `<span class="hpill" style="margin-top:6px">Con la ${bpAgg(d)}${num(d.aggEur) ? ' · ' + eur(d.aggEur) : ''}</span>` : ''}</div>
-    <div class="card"><div class="gr2">${kv('Lordo (competenze)', num(d.lordo))}${kv('Trattenute', num(d.trattenute))}${kv('IRPEF', num(d.irpef))}${kv('Contributi', num(d.contributi))}${bpExtra(d) ? '' : kv('TFR del mese', num(d.tfr))}</div>${bpExtra(d) ? `<p class="small" style="margin:8px 0 0"><i class="ti ti-info-circle"></i> La ${bpExtra(d)} non ha un TFR suo: è già compreso nella busta del mese.</p>` : ''}
-      ${num(d.tfr) && cfg().tfr === 'fondo' && !bpExtra(d) ? `<button class="btn ${d.tfrOk ? '' : 'ghost'}" data-tfrok="${d.id}" style="margin-top:10px;${d.tfrOk ? 'background:var(--green)' : ''}"><i class="ti ${d.tfrOk ? 'ti-circle-check' : 'ti-clock'}"></i>${d.tfrOk ? 'TFR versato nel fondo' : 'Segna il TFR come versato'}</button>` : ''}</div>
+    <div class="card"><div class="gr2">${kv('Lordo (competenze)', num(d.lordo))}${kv('Trattenute', num(d.trattenute))}${kv('IRPEF', num(d.irpef))}${kv('Contributi', num(d.contributi))}</div>${bpExtra(d) ? `<p class="small" style="margin:8px 0 0"><i class="ti ti-info-circle"></i> La ${bpExtra(d)} non ha un TFR suo: è già compreso nella busta del mese.</p>` : ''}
+      ${num(d.tfr) && !bpExtra(d) && !tfrInfo().fondo(d) ? `<div class="row" style="gap:10px;margin-top:12px;padding:12px 14px;border-radius:16px;background:var(--bg)"><i class="ti ti-building" style="font-size:26px"></i><span class="sp"><span class="small" style="font-weight:800">TFR del mese</span><b style="display:block;font-size:19px">${eur(d.tfr)}</b><span class="small">${tfrInfo().dove ? 'resta in azienda' : 'scegli dove va il TFR nella pagina Buste paga'}</span></span></div>` : ''}
+      ${num(d.tfr) && !bpExtra(d) && tfrInfo().fondo(d) ? `<div class="tfrbox" style="margin-top:12px;padding:14px;border-radius:16px;background:var(--${d.tfrOk ? 'green' : 'amber'}-l);color:var(--${d.tfrOk ? 'green' : 'amber'}-d)"><div class="row" style="gap:10px"><i class="ti ti-pig-money" style="font-size:30px"></i><span class="sp"><span class="small" style="font-weight:800;color:inherit">TFR del mese</span><b style="display:block;font-size:22px;line-height:1.15">${eur(d.tfr)}</b><span class="small" style="color:inherit">${d.tfrOk ? `versato nel fondo${d.tfrData ? ' · segnato il ' + fdate(d.tfrData) : ''}` : 'non ancora segnato come versato'}</span></span></div>
+        <button class="btn" data-tfrok="${d.id}" style="margin:12px 0 0;background:${d.tfrOk ? 'var(--card);color:var(--green-d);border:2px solid var(--green)' : 'var(--green)'}"><i class="ti ${d.tfrOk ? 'ti-arrow-back-up' : 'ti-circle-check'}"></i>${d.tfrOk ? 'Non è ancora versato (annulla)' : "L'ho visto nel fondo: segna come versato"}</button></div>` : ''}</div>
     ${d.file ? `<button class="btn" data-file="${d.file.id}" style="margin-bottom:12px"><i class="ti ti-file-text"></i>Apri la busta (${d.file.type === 'application/pdf' ? 'PDF' : 'foto'})</button>` : `<button class="btn ghost" data-bpattach="${d.id}" style="margin-bottom:12px"><i class="ti ti-paperclip"></i>Allega il file della busta</button>`}
     ${ym && (d.mensilita || 'ordinaria') === 'ordinaria' ? `<button class="btn ghost" data-pggo="${ym}" style="margin-bottom:12px"><i class="ti ti-scale"></i>Controlla con i turni</button>` : ''}
     <div class="sec">Voci con quantità</div>${V.length ? `<div class="card" style="overflow-x:auto"><table class="tbl"><tr><th>Voce</th><th>Q.tà</th><th>Base</th><th>Importo</th></tr>${V.filter(v => v.q || v.e).map(v => `<tr style="${PG_VOCI.some(([, , rx]) => rx.test(v.d)) ? 'background:var(--pri-l)' : ''}"><td>${esc(v.d)}</td><td>${fq(v.q)}</td><td>${esc(v.bs || (v.b ? String(v.b).replace('.', ',') : ''))}</td><td>${v.e ? f2(v.e) : ''}</td></tr>`).join('')}</table></div>` : `<div class="card small">Non ho ancora le voci di questa busta.</div>`}
@@ -857,7 +882,7 @@ const GUIDA = [
   ['ti-file-dollar', 'Le buste paga', `<ol><li>In <b>Buste paga</b> tocca <b>Carica buste paga</b> e scegli il PDF (fino a 740 KB) o la foto. Puoi sceglierne anche più di una.</li>
     <li>Per ogni busta <b>conferma il mese e l'anno</b>: se li ha letti sono già selezionati, altrimenti sceglili tu.</li></ol>
     <p>Legge da sola netto, lordo, trattenute e tutte le voci. Le trovi divise per <b>anno</b> e <b>mese</b>, con il riepilogo dei guadagni e il grafico.</p>
-    <p><b>TFR</b>: scegli se va nel fondo pensione (e spunta i mesi versati) o resta in azienda. La 13ª e la 14ª non hanno un TFR loro.</p>`],
+    <p><b>TFR</b>: all'inizio scegli se resta in azienda o va in un fondo. Se va nel fondo, quando vedi il versamento apri la busta e tocca <b>segna come versato</b>. Se l'hai spostato dopo, quello rimasto in azienda resta fermo. La 13ª e la 14ª non hanno un TFR loro.</p>`],
   ['ti-scale', 'Il controllo della busta', `<p>In <b>Controllo</b> scegli il mese: per ogni voce vedi quanto risulta <b>dai turni</b> e quanto c'è <b>in busta</b>, con il conto quantità × tariffa della busta.</p>
     <ul><li><b style="color:var(--green-d)">Verde</b>: torna.</li><li><b style="color:var(--red-d)">Rosso</b>: c'è una differenza, con quanto ti manca o hai in più.</li></ul>
     <p>Per i mesi con differenze segna se è <b>da far presente</b>, <b>fatto presente</b> all'ufficio paghe o <b>sistemato</b>, con una nota. Il riepilogo in alto ti dice quanti mesi sono ancora aperti.</p>
@@ -878,7 +903,7 @@ function guida(i) { i = Math.max(0, Math.min(GUIDA.length - 1, +i || 0)); const 
     <div class="row" style="justify-content:center;gap:6px;margin:4px 0 14px">${GUIDA.map((_, k) => `<button data-guida="${k}" aria-label="Pagina ${k + 1}" style="width:${k === i ? 22 : 9}px;height:9px;border-radius:9px;background:${k === i ? 'var(--pri)' : 'var(--line2)'}"></button>`).join('')}</div>
     <div class="gr2">${i ? `<button class="btn ghost" data-guida="${i - 1}" style="margin:0"><i class="ti ti-arrow-left"></i>Indietro</button>` : '<span></span>'}${last ? `<button class="btn" data-a="sheetClose" style="margin:0"><i class="ti ti-check"></i>Ho capito</button>` : `<button class="btn" data-guida="${i + 1}" style="margin:0">Avanti<i class="ti ti-arrow-right"></i></button>`}</div>`); }
 let guidaFatta = false;
-function guidaPrimaVolta() { if (guidaFatta || !S.ready) return; guidaFatta = true; if (cfg().guida) return; setTimeout(() => { if (!$('#sheet').classList.contains('on')) { guida(0); DB.upd('config', 'impost', { guida: 1 }); } }, 600); }
+function guidaPrimaVolta() { if (guidaFatta || !S.ready) return; guidaFatta = true; if (cfg().guida) { if (!cfg().tfrDove) setTimeout(() => { if (!$('#sheet').classList.contains('on') && !cfg().tfrDove) tfrScelta(); }, 800); return; } setTimeout(() => { if (!$('#sheet').classList.contains('on')) { guida(0); DB.upd('config', 'impost', { guida: 1 }); } }, 600); }
 
 /* ============ sheet e moduli ============ */
 let sheetCtx = null;
@@ -940,8 +965,8 @@ document.addEventListener('click', e => { const t = e.target; let b;
   if ((b = t.closest('[data-bpreread]'))) { bpReread(b.dataset.bpreread); return; }
   if ((b = t.closest('[data-bpattach]'))) { bpAttach(b.dataset.bpattach); return; }
   if ((b = t.closest('[data-file]'))) { fileApri(b.dataset.file); return; }
-  if ((b = t.closest('[data-tfrok]'))) { const d = S.buste.find(x => x.id === b.dataset.tfrok); if (d) { const v = !d.tfrOk; DB.upd('buste', d.id, { tfrOk: v, tfrData: v ? today() : '' }); d.tfrOk = v; toast(v ? `TFR di ${bpNome(d)} versato` : 'Tolta la spunta'); if ($('#sheet').classList.contains('on')) bpView(d.id); else render(); } return; }
-  if ((b = t.closest('[data-tfrdove]'))) { cfgSet({ tfr: b.dataset.tfrdove }); return; }
+  if ((b = t.closest('[data-tfrset]'))) { if (b.dataset.tfrset === 'azienda') { cfgSet({ tfrDove: 'azienda', tfrDal: '', tfrAz: 0 }); toast('Il TFR resta in azienda'); } else { cfgSet({ tfrDove: 'fondo' }); tfrScelta(); } return; }
+  if ((b = t.closest('[data-tfrok]'))) { const d = S.buste.find(x => x.id === b.dataset.tfrok); if (d) { const v = !d.tfrOk; DB.upd('buste', d.id, { tfrOk: v, tfrData: v ? today() : '' }); d.tfrOk = v; d.tfrData = v ? today() : ''; toast(v ? `TFR di ${bpNome(d)} versato` : 'Tolta la spunta'); if ($('#sheet').classList.contains('on')) bpView(d.id); else render(); } return; }
   if ((b = t.closest('[data-pgm]'))) { S.ui.pgM = ymAdd(S.ui.pgM, +b.dataset.pgm); render(); return; }
   if ((b = t.closest('[data-pggo]'))) { S.ui.pgM = b.dataset.pggo; S.ui.tab = 'controllo'; if ($('#sheet').classList.contains('on')) closeSheet(); render(); window.scrollTo(0, 0); return; }
   if ((b = t.closest('[data-pgst]'))) { const [ym, st] = b.dataset.pgst.split('|'), seg = { ...cfg().seg }; seg[ym] = { ...(seg[ym] || {}), st, d: st === 'da' ? '' : today() }; cfgSet({ seg }); return; }
@@ -953,7 +978,7 @@ document.addEventListener('click', e => { const t = e.target; let b;
     ({ sheetClose: closeSheet, formSave, formDel: () => { if (!confirm('Eliminare?')) return; const o = sheetCtx; closeSheet(); o.onDelete(); },
       turniFoto, turniFotoCam: () => turniFotoPick(true), turniFotoFile: () => turniFotoPick(false), turniFotoOk, tfLeggi, tfBack: tfStep,
       tfRedo: () => tfReset(true), tfRedoH: () => tfReset(false), tfMan: () => { Object.assign(S.ui.tfImg, { c1: null, cN: null, man: true, cols: null, off: 0 }); tfStep(); }, tgCerca: () => tgCerca(),
-      tNew: () => tForm(), calendario, pgDal, nomeForm: () => openForm({ title: 'Come sei scritto nel foglio', fields: [{ k: 'n', l: 'Cognome (come nella colonna dei nomi)', req: 1, ph: 'Di Maria' }], val: { n: cfg().nomeFoglio }, onSave: v => { cfgSet({ nomeFoglio: v.n }); } }),
+      tNew: () => tForm(), calendario, tfrScelta, pgDal, nomeForm: () => openForm({ title: 'Come sei scritto nel foglio', fields: [{ k: 'n', l: 'Cognome (come nella colonna dei nomi)', req: 1, ph: 'Di Maria' }], val: { n: cfg().nomeFoglio }, onSave: v => { cfgSet({ nomeFoglio: v.n }); } }),
       bkMake, bkRestore, bkFile, bkFileLoad: () => pickJson(o => bkApply(o).catch(er => toast(er.message))), casaImport,
       gLogin, eLogin: () => eLogin(false), eSignup: () => eLogin(true), eReset, pwForm, logout: () => { if (confirm('Uscire dall\'account?')) firebase.auth().signOut(); }, goLogin: () => { try { localStorage.removeItem('busta-prova-on'); } catch (er) { } location.reload(); },
       prova: () => { try { localStorage.setItem('busta-prova-on', '1'); } catch (er) { } bootDemo(); } }[a] || (() => {}))(); } });
