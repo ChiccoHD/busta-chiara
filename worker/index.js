@@ -52,12 +52,13 @@ async function leggiTurni(env, img, n, lista) {
 
 /* busta paga (testo del PDF o foto) */
 const BP_PROMPT = `Leggi questa BUSTA PAGA italiana (cedolino, CCNL autoferrotranvieri). Rispondi SOLO con un oggetto JSON, senza testo prima o dopo:
-{"tipo":"busta","mese":10,"anno":2026,"mensilita":"ordinaria","aggiuntiva":"","aggiuntiva_importo":0,"netto":1423.50,"lordo":1890.00,"trattenute":466.50,"irpef":210.30,"contributi":173.60,"tfr":147.08,"azienda":"Nome azienda","voci":[{"descrizione":"LAVORO NOTTURNO","quantita":"27,00","base":"5,00000","importo":"135,00"}]}
+{"tipo":"busta","mese":10,"anno":2026,"mensilita":"ordinaria","aggiuntiva":"","aggiuntiva_importo":0,"netto":1423.50,"lordo":1890.00,"trattenute":466.50,"irpef":210.30,"contributi":173.60,"tfr":147.08,"azienda":"Nome azienda","saldi":{"ferie":{"anno_precedente":7.2,"maturato":19.18,"goduto":0,"residuo":26.38},"permessi":{"residuo":4.27},"exfest":{"residuo":15.18}},"voci":[{"descrizione":"LAVORO NOTTURNO","quantita":"27,00","base":"5,00000","importo":"135,00"}]}
 - "mese" 1-12 e "anno" del periodo di retribuzione (non la data di stampa).
 - "mensilita": "ordinaria", "tredicesima" o "quattordicesima" (se la busta è solo della 13ª/14ª).
 - "aggiuntiva": se la busta del mese contiene ANCHE la 14ª o la 13ª pagata insieme, scrivi "quattordicesima" o "tredicesima", altrimenti "". "aggiuntiva_importo": l'importo lordo di quella voce. Non contare i ratei maturati/residui.
 - "netto": il NETTO IN BUSTA / NETTO DA PAGARE. "lordo": il TOTALE COMPETENZE. "trattenute": il TOTALE TRATTENUTE.
 - "tfr": la quota di TFR maturata nel mese, 0 se non c'è. "irpef": ritenuta IRPEF netta del mese. "contributi": contributi a carico del dipendente.
+- "saldi": dal riquadro in fondo (FERIE, PERMESSI, R.O.L., EX FEST.) per ognuno anno precedente, maturato, goduto e residuo; ometti quelli che non ci sono.
 - "voci": le righe del corpo della busta che hanno una quantità (ore o giorni). Copia i numeri come sono scritti, come stringhe, con TUTTI i decimali della colonna base. Includi almeno: lavoro ordinario, ind. turno ciclico, ind. di rischio, riposi, straordinario, lavoro notturno, lavoro festivo, indennità domenicale, assenze, permessi L.104, congedo straordinario, congedo parentale, ex festività.
 Gli importi fuori da "voci" sono numeri con il punto decimale.
 Il testo arriva riga per riga con le colonne separate da spazi; i TOTALI e il NETTO possono stare su una pagina successiva. Controlla che lordo − trattenute = netto: se non torna, rileggi.
@@ -71,7 +72,7 @@ async function leggiBusta(env, img, testo) {
   return { tipo: 'busta', anno: Math.round(num(r.anno)) || 0, mese: Math.min(12, Math.max(0, Math.round(num(r.mese)))), mensilita: ['ordinaria', 'tredicesima', 'quattordicesima'].includes(r.mensilita) ? r.mensilita : 'ordinaria',
     aggiuntiva: ['tredicesima', 'quattordicesima'].includes(r.aggiuntiva) ? r.aggiuntiva : '', aggiuntiva_importo: num(r.aggiuntiva_importo), azienda: String(r.azienda || '').slice(0, 80),
     netto: num(r.netto), lordo: num(r.lordo), trattenute: num(r.trattenute), irpef: num(r.irpef), contributi: num(r.contributi), tfr: num(r.tfr),
-    voci: (Array.isArray(r.voci) ? r.voci : []).slice(0, 40).map(v => ({ descrizione: String(v.descrizione || '').slice(0, 60), quantita: String(v.quantita ?? ''), base: String(v.base ?? ''), importo: String(v.importo ?? '') })) };
+    saldi: r.saldi && typeof r.saldi === 'object' ? r.saldi : null, voci: (Array.isArray(r.voci) ? r.voci : []).slice(0, 40).map(v => ({ descrizione: String(v.descrizione || '').slice(0, 60), quantita: String(v.quantita ?? ''), base: String(v.base ?? ''), importo: String(v.importo ?? '') })) };
 }
 
 export default {
