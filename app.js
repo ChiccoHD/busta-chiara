@@ -1,7 +1,7 @@
 'use strict';
 /* Busta Chiara — turni, buste paga e controllo della busta sui turni (ASM Taormina).
    Ognuno entra con il proprio account: i dati stanno in Firestore sotto users/{uid}. */
-const VER = '1.3.0';
+const VER = '1.3.1';
 
 /* ============ utilità ============ */
 const $ = s => document.querySelector(s);
@@ -472,20 +472,35 @@ function pgBadge(d) { if ((d.mensilita || 'ordinaria') !== 'ordinaria' || !d.mes
   if (!D.K.length) return `<span class="pl" style="margin-top:4px;background:var(--green-l);color:var(--green-d);font-size:11px"><i class="ti ti-circle-check"></i> torna con i turni</span>`;
   const st = PG_ST[pgSt(ym).st]; return `<span class="pl" style="margin-top:4px;background:${st[1]};color:${st[2]};font-size:11px"><i class="ti ${st[3]}"></i> ${st[0]}</span>`; }
 
+/* mese, anno e mensilità come pulsanti grandi: usati nella conferma dopo il caricamento e in Modifica */
+function bpCampiMese(yRead) { const y0 = +today().slice(0, 4), Y = [...new Set([y0 + 1, ...Array.from({ length: 8 }, (_, i) => y0 - i), yRead].filter(Boolean))].sort((a, b) => b - a);
+  return [{ k: 'mensilita', l: 'Che busta è', type: 'seg', opts: [['ordinaria', 'Mensile'], ['tredicesima', 'Tredicesima'], ['quattordicesima', 'Quattordicesima']] },
+    { k: 'mese', l: 'Mese', type: 'seg', cls: 'mgrid', req: 1, opts: MESI3.map((m, i) => [String(i + 1), m]), show: v => (v.mensilita || 'ordinaria') === 'ordinaria' },
+    { k: 'anno', l: 'Anno', type: 'seg', cls: 'ygrid', req: 1, opts: Y.map(a => [String(a), String(a)]) }]; }
+function bpConferma(r, f, i, n, hint) { return new Promise(res => {
+  const m = +r.mese || (hint ? +hint.slice(5, 7) : 0), y = +r.anno || (hint ? +hint.slice(0, 4) : 0), letto = !!(+r.mese && +r.anno);
+  openForm({ title: n > 1 ? `Busta ${i + 1} di ${n}` : 'Di che mese è la busta?', saveLabel: 'Salva la busta',
+    extra: `<div class="card"><div class="row" style="gap:10px"><i class="ti ti-file-dollar" style="font-size:26px;color:var(--pri)"></i><span class="sp" style="min-width:0"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(f.name)}</b><span class="small">${num(r.netto) ? `Netto <b>${eur(r.netto)}</b>${num(r.lordo) ? ' · lordo ' + eur(r.lordo) : ''}` : 'Importi non letti: li potrai scrivere con Modifica'}${(r.voci || []).length ? ` · ${r.voci.length} voci` : ''}</span></span></div></div>
+      <div class="card row" style="gap:8px;font-size:13.5px;background:${letto ? 'var(--green-l)' : 'var(--amber-l)'};color:${letto ? 'var(--green-d)' : 'var(--amber-d)'}"><i class="ti ${letto ? 'ti-circle-check' : 'ti-hand-finger'}" style="font-size:20px"></i><span class="sp">${letto ? `Ho letto <b>${r.mensilita && r.mensilita !== 'ordinaria' ? (r.mensilita === 'tredicesima' ? 'Tredicesima' : 'Quattordicesima') : MESI[m - 1]} ${y}</b>: controlla che sia giusto` : '<b>Non ho trovato il mese sulla busta</b>: sceglilo qui sotto'}</span></div>`,
+    fields: bpCampiMese(y), val: { mese: m ? String(m) : '', anno: y ? String(y) : '', mensilita: r.mensilita || 'ordinaria' },
+    onSave: v => { const mn = v.mensilita || 'ordinaria'; res({ anno: +v.anno, mese: mn === 'ordinaria' ? +v.mese : mn === 'tredicesima' ? 12 : 6, mensilita: mn }); },
+    onClose: () => res(null) }); }); }
 function bpUpload(hint) {
   const fi = document.createElement('input'); fi.type = 'file'; fi.accept = 'application/pdf,.pdf,image/*'; fi.multiple = true;
   fi.onchange = async () => { const F = [...fi.files]; if (!F.length) return; const R = [];
     for (let i = 0; i < F.length; i++) { const f = F[i];
       sheet(`<div style="text-align:center;padding:28px 10px"><i class="ti ti-file-dollar" style="font-size:46px;color:var(--pri)"></i><h2 style="margin:10px 0 4px">Leggo ${F.length > 1 ? `${i + 1} di ${F.length}` : 'la busta paga'}…</h2><p class="small">${esc(f.name)}</p><div class="rbar" style="margin-top:14px"><div style="width:${Math.round(i / F.length * 100) + 5}%;background:var(--pri)"></div></div></div>`);
       try { const r = await bpLeggiFile(f);
-        let y = +r.anno || (hint ? +hint.slice(0, 4) : +today().slice(0, 4)), m = +r.mese || (hint ? +hint.slice(5, 7) : 0); const mn = r.mensilita || 'ordinaria';
-        const dup = m && S.buste.find(d => +d.anno === y && +d.mese === m && (d.mensilita || 'ordinaria') === mn); if (dup) { R.push({ f, dup }); continue; }
+        const C = await bpConferma(r, f, i, F.length, hint); if (!C) { R.push({ f, skip: true }); continue; }
+        const y = C.anno, m = C.mese, mn = C.mensilita;
+        const dup = S.buste.find(d => +d.anno === y && +d.mese === m && (d.mensilita || 'ordinaria') === mn);
+        if (dup) { if (!confirm(`C'è già la busta di ${bpNome(dup)}. La sostituisco con questa?`)) { R.push({ f, dup }); continue; } if (dup.file) DB.del('files', dup.file.id); DB.del('buste', dup.id); }
         const meta = await fileSalva(f), o = { anno: y, mese: m, mensilita: mn, netto: r.netto || 0, lordo: r.lordo || 0, trattenute: r.trattenute || 0, irpef: r.irpef || 0, contributi: r.contributi || 0, tfr: mn === 'ordinaria' ? r.tfr || 0 : 0, tfrOk: false, agg: r.agg || '', aggEur: r.aggEur || 0, voci: r.voci || [], azienda: r.azienda || '', file: meta, t: Date.now() };
         const id = await DB.add('buste', o); DB.upd('files', meta.id, { busta: id }); R.push({ f, id, o, avviso: r.avviso });
       } catch (e) { R.push({ f, err: e.message }); } }
     const ok = R.filter(x => x.id); if (ok.length) S.ui.bpY = ok[ok.length - 1].o.anno;
     sheet(`<div class="row" style="margin-bottom:8px"><h2 class="sp">${ok.length ? `Caricat${ok.length === 1 ? 'a' : 'e'} ${ok.length} su ${F.length}` : 'Niente da caricare'}</h2><button class="ib" data-a="sheetClose" aria-label="Chiudi"><i class="ti ti-x"></i></button></div>
-    <div class="card">${R.map(x => `<div class="li" style="align-items:flex-start"><i class="ti ${x.err ? 'ti-alert-triangle' : x.dup ? 'ti-copy' : 'ti-circle-check'}" style="font-size:21px;color:${x.err ? 'var(--red)' : x.dup ? 'var(--amber)' : 'var(--green)'}"></i><span class="sp"><b>${x.o ? esc(bpNome(x.o)) : esc(x.f.name)}</b><span class="small" style="display:block">${x.err ? esc(x.err) : x.dup ? `${esc(bpNome(x.dup))} c'era già: non l'ho ricaricata` : num(x.o.netto) ? `Netto ${eur(x.o.netto)}${x.o.lordo ? ' · lordo ' + eur(x.o.lordo) : ''} · ${x.o.voci.length} voci` : '<b style="color:var(--red-d)">Importi non letti: aprila e tocca Modifica</b>'}${x.avviso ? ' · ' + esc(x.avviso) : ''}${x.o && !x.o.mese ? ' · <b style="color:var(--red-d)">mese da scegliere</b>' : ''}</span></span>${x.id ? `<button class="pl" data-bp="${x.id}" style="background:var(--pri-l);color:var(--pri-d)">Apri</button>` : ''}</div>`).join('')}</div>
+    <div class="card">${R.map(x => `<div class="li" style="align-items:flex-start"><i class="ti ${x.err ? 'ti-alert-triangle' : x.dup || x.skip ? 'ti-player-skip-forward' : 'ti-circle-check'}" style="font-size:21px;color:${x.err ? 'var(--red)' : x.dup || x.skip ? 'var(--amber)' : 'var(--green)'}"></i><span class="sp"><b>${x.o ? esc(bpNome(x.o)) : esc(x.f.name)}</b><span class="small" style="display:block">${x.err ? esc(x.err) : x.skip ? 'Saltata: non l\'ho salvata' : x.dup ? `${esc(bpNome(x.dup))} c'era già: l'ho lasciata com'era` : num(x.o.netto) ? `Netto ${eur(x.o.netto)}${x.o.lordo ? ' · lordo ' + eur(x.o.lordo) : ''} · ${x.o.voci.length} voci` : '<b style="color:var(--red-d)">Importi non letti: aprila e tocca Modifica</b>'}${x.avviso ? ' · ' + esc(x.avviso) : ''}${x.o && !x.o.mese ? ' · <b style="color:var(--red-d)">mese da scegliere</b>' : ''}</span></span>${x.id ? `<button class="pl" data-bp="${x.id}" style="background:var(--pri-l);color:var(--pri-d)">Apri</button>` : ''}</div>`).join('')}</div>
     <p class="small" style="text-align:center">Controlla che mese e importi siano giusti: se qualcosa non torna, apri la busta e tocca Modifica.</p>`);
     render(); };
   fi.click(); }
@@ -540,13 +555,12 @@ function bpAttach(id) { const fi = document.createElement('input'); fi.type = 'f
   fi.onchange = async () => { const f = fi.files[0]; if (!f) return; try { if (/pdf/i.test(f.type) && f.size > 740000) throw new Error('PDF oltre 740 KB'); const meta = await fileSalva(f); DB.upd('files', meta.id, { busta: id }); DB.upd('buste', id, { file: meta }); toast('File allegato'); setTimeout(() => bpView(id), 300); } catch (e) { toast(e.message); } }; fi.click(); }
 function bpForm(id) { const d = S.buste.find(x => x.id === id); if (!d) return; const y0 = +today().slice(0, 4);
   openForm({ title: 'Modifica busta', fields: [
-    { k: 'mese', l: 'Mese', type: 'select', opts: MESI.map((m, i) => [String(i + 1), m]) }, { k: 'anno', l: 'Anno', type: 'select', opts: Array.from({ length: 16 }, (_, i) => String(y0 + 1 - i)).map(a => [a, a]) },
-    { k: 'mensilita', l: 'Mensilità', type: 'seg', opts: [['ordinaria', 'Normale'], ['tredicesima', '13ª'], ['quattordicesima', '14ª']] },
+    ...bpCampiMese(+d.anno || y0),
     { k: 'agg', l: 'Dentro questa busta c\'è anche', type: 'seg', opts: [['', 'Niente'], ['quattordicesima', 'La 14ª'], ['tredicesima', 'La 13ª']], show: v => v.mensilita === 'ordinaria' },
     { k: 'netto', l: 'Netto in busta (€)', type: 'number' }, { k: 'lordo', l: 'Lordo / totale competenze (€)', type: 'number' }, { k: 'trattenute', l: 'Totale trattenute (€)', type: 'number' },
     { k: 'irpef', l: 'IRPEF (€)', type: 'number' }, { k: 'contributi', l: 'Contributi INPS (€)', type: 'number' }, { k: 'tfr', l: 'TFR del mese (€)', type: 'number', show: v => v.mensilita === 'ordinaria' }],
-    val: { ...d, mese: String(d.mese || ''), anno: String(d.anno || y0), mensilita: d.mensilita || 'ordinaria', agg: d.agg || '' },
-    onSave: v => { DB.upd('buste', id, { mese: +v.mese || 0, anno: +v.anno || y0, mensilita: v.mensilita, agg: v.mensilita === 'ordinaria' ? v.agg || '' : '', netto: num(v.netto), lordo: num(v.lordo), trattenute: num(v.trattenute), irpef: num(v.irpef), contributi: num(v.contributi), tfr: v.mensilita === 'ordinaria' ? num(v.tfr) : 0 }); S.ui.bpY = +v.anno; setTimeout(() => bpView(id), 250); },
+    val: { ...d, ...Object.fromEntries(['netto', 'lordo', 'trattenute', 'irpef', 'contributi', 'tfr'].map(k => [k, num(d[k]) ? f2(d[k]).replace(/\./g, '') : ''])), mese: String(d.mese || ''), anno: String(d.anno || y0), mensilita: d.mensilita || 'ordinaria', agg: d.agg || '' },
+    onSave: v => { DB.upd('buste', id, { mese: v.mensilita === 'ordinaria' ? +v.mese || 0 : v.mensilita === 'tredicesima' ? 12 : 6, anno: +v.anno || y0, mensilita: v.mensilita, agg: v.mensilita === 'ordinaria' ? v.agg || '' : '', netto: num(v.netto), lordo: num(v.lordo), trattenute: num(v.trattenute), irpef: num(v.irpef), contributi: num(v.contributi), tfr: v.mensilita === 'ordinaria' ? num(v.tfr) : 0 }); S.ui.bpY = +v.anno; setTimeout(() => bpView(id), 250); },
     onDelete: () => { if (d.file) DB.del('files', d.file.id); DB.del('buste', id); toast('Busta eliminata'); } }); }
 
 /* ---------- CONTROLLO: conto dai turni e confronto con le voci della busta ---------- */
@@ -691,12 +705,12 @@ function casaImportGo(per) { const o = S.ui.casa; if (!o) return; let nT = 0, nB
 /* ============ sheet e moduli ============ */
 let sheetCtx = null;
 function sheet(html) { $('#sheetIn').innerHTML = html; $('#sheet').classList.add('on'); document.body.style.overflow = 'hidden'; }
-function closeSheet() { $('#sheet').classList.remove('on'); document.body.style.overflow = ''; sheetCtx = null; schedule(); }
+function closeSheet() { $('#sheet').classList.remove('on'); document.body.style.overflow = ''; const c = sheetCtx; sheetCtx = null; if (c && c.onClose && !c.saved) c.onClose(); schedule(); }
 $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
 function openForm(o) { sheetCtx = o; const v = { ...(o.val || {}) }; o.cur = v;
   const fld = f => { const val = v[f.k] ?? ''; let inp;
     if (f.type === 'note') return `<div class="fl" data-fl="${f.k}"><p class="small" style="margin:-4px 2px 4px">${f.l}</p></div>`;
-    if (f.type === 'seg') inp = `<div class="seg" data-seg="${f.k}">${f.opts.map(([k, l]) => `<button type="button" data-v="${esc(k)}" class="${String(val) === String(k) ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>`;
+    if (f.type === 'seg') inp = `<div class="seg${f.cls ? ' ' + f.cls : ''}" data-seg="${f.k}">${f.opts.map(([k, l]) => `<button type="button" data-v="${esc(k)}" class="${String(val) === String(k) ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>`;
     else if (f.type === 'select') inp = `<select id="f_${f.k}">${f.opts.map(([k, l]) => `<option value="${esc(k)}" ${String(val) === String(k) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
     else if (f.type === 'textarea') inp = `<textarea id="f_${f.k}" placeholder="${esc(f.ph || '')}">${esc(val)}</textarea>`;
     else inp = `<input id="f_${f.k}" type="${f.type === 'number' ? 'text' : f.type || 'text'}" ${f.type === 'number' ? 'inputmode="decimal"' : ''} value="${esc(val)}" placeholder="${esc(f.ph || '')}" autocomplete="off">`;
@@ -706,7 +720,7 @@ function formRead() { const o = sheetCtx, v = o.cur; o.fields.forEach(f => { con
 function formVis() { const o = sheetCtx; if (!o) return; formRead(); o.fields.forEach(f => { if (f.show) { const el = document.querySelector(`[data-fl="${f.k}"]`); if (el) el.style.display = f.show(o.cur) ? '' : 'none'; } }); }
 function formSave() { const o = sheetCtx; if (!o) return; const v = formRead(); let bad = false;
   o.fields.forEach(f => { const e = document.getElementById('e_' + f.k); if (e) e.textContent = ''; if (f.req && (!f.show || f.show(v)) && !String(v[f.k] ?? '').trim()) { if (e) e.textContent = 'Campo da compilare'; bad = true; } });
-  if (bad) return; const r = o.onSave(v); if (typeof r === 'string') { $('#formErr').innerHTML = `<p class="err" style="margin-bottom:10px">${esc(r)}</p>`; return; } closeSheet(); }
+  if (bad) return; const r = o.onSave(v); if (typeof r === 'string') { $('#formErr').innerHTML = `<p class="err" style="margin-bottom:10px">${esc(r)}</p>`; return; } o.saved = true; closeSheet(); }
 
 /* ============ eventi ============ */
 document.addEventListener('click', e => { const t = e.target; let b;
