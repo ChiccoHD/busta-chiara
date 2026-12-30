@@ -1,7 +1,7 @@
 'use strict';
 /* Busta Chiara — turni, buste paga e controllo della busta sui turni (ASM Taormina).
    Ognuno entra con il proprio account: i dati stanno in Firestore sotto users/{uid}. */
-const VER = '1.13.0';
+const VER = '1.13.1';
 
 /* ============ utilità ============ */
 const $ = s => document.querySelector(s);
@@ -36,7 +36,8 @@ const assD = () => cfg().assunto || '', preAss = ds => !!assD() && ds < assD(), 
 /* sezioni riducibili (elenchi lunghi): lo stato resta sul dispositivo */
 const RID = (() => { try { return JSON.parse(localStorage.getItem('busta-ridotti') || '{}'); } catch (e) { return {}; } })();
 const sezR = (k, ic, tit, body, mt0, extra = '') => `<button class="sec${mt0 ? ' mt0' : ''} row" data-riduci="${k}" style="width:100%;text-align:left;gap:6px"><i class="ti ${ic}"></i><span class="sp">${tit}</span>${RID[k] ? `<span style="font-size:11px;font-weight:800;color:var(--ink3);text-transform:none;letter-spacing:0">${extra || 'mostra'}</span>` : ''}<i class="ti ti-chevron-${RID[k] ? 'down' : 'up'}" style="font-size:18px;margin:0;color:var(--ink3)"></i></button>${RID[k] ? '' : body}`;
-const cfgSet = p => DB.set('config', 'impost', { ...cfg(), ...p });
+// aggiorno subito anche la copia locale: due salvataggi di fila (es. assunzione e TFR) non si cancellano a vicenda in attesa del cloud
+const cfgSet = p => { const v = { ...cfg(), ...p }; S.config.impost = { ...(S.config.impost || {}), ...v, id: 'impost' }; return DB.set('config', 'impost', v); };
 
 const Local = {
   data: {}, ls: {},
