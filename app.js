@@ -1,7 +1,7 @@
 'use strict';
 /* Busta Chiara — turni, buste paga e controllo della busta sui turni (ASM Taormina).
    Ognuno entra con il proprio account: i dati stanno in Firestore sotto users/{uid}. */
-const VER = '1.3.1';
+const VER = '1.4.0';
 
 /* ============ utilità ============ */
 const $ = s => document.querySelector(s);
@@ -78,14 +78,15 @@ function festivo(ds) { const y = +ds.slice(0, 4), md = ds.slice(5); if (FEST[md]
 const parseRanges = t0 => String(t0 || '').split(/[,;]/).map(x => x.trim().replace(/\./g, ':')).map(x => x.match(/^(\d{1,2})(?::(\d{2}))?\s*[-–]\s*(\d{1,2})(?::(\d{2}))?$/)).filter(Boolean).map(r => `${pad(+r[1])}:${r[2] || '00'}–${pad(+r[3])}:${r[4] || '00'}`);
 const TT = { turno: ['Turno', 'ti-briefcase', 'pri'], riposo: ['Riposo', 'ti-home', 'green'], ferie: ['Ferie', 'ti-beach', 'teal'], malattia: ['Malattia', 'ti-first-aid-kit', 'red'], permesso: ['Permesso', 'ti-clock-pause', 'pink'] };
 const turnoRec = ds => S.turni.find(x => x.data === ds) || null;
-function turnoDi(ds) { const r = turnoRec(ds); if (!r) return null; const tipo = r.tipo || 'turno'; return { tipo, ore: parseRanges(r.ore), note: r.note || '', sigla: r.sigla || '', str: tipo === 'turno' ? strOre(r.str) || 0 : 0, id: r.id }; }
+function turnoDi(ds) { const r = turnoRec(ds); if (!r) return null; const tipo = r.tipo || 'turno'; return { tipo, ore: parseRanges(r.ore), note: r.note || '', sigla: r.sigla || '', mr: tipo === 'turno' && !!r.mr, str: tipo === 'turno' || tipo === 'riposo' ? strOre(r.str) || 0 : 0, id: r.id }; }
 const fascia = x => { const h = +((x.ore[0] || '').slice(0, 2)); return isNaN(h) || !x.ore.length ? ['var(--pri-l)', 'var(--pri-d)'] : h < 11 ? ['var(--amber-l)', 'var(--amber-d)'] : h < 17 ? ['var(--blue-l)', 'var(--blue-d)'] : ['var(--purple-l)', 'var(--purple-d)']; };
 const tCol = x => x.tipo === 'turno' ? fascia(x) : [`var(--${TT[x.tipo][2]}-l)`, `var(--${TT[x.tipo][2]}-d)`];
-const turnoTxt = x => !x ? '' : x.tipo === 'turno' ? x.ore.join(' · ') || 'Turno (orario da scegliere)' : TT[x.tipo][0] + (x.note ? ' · ' + x.note : '');
+const turnoTxt = x => !x ? '' : x.tipo === 'turno' ? (x.mr ? 'Mancato riposo · ' : '') + (x.ore.join(' · ') || 'Turno (orario da scegliere)') : TT[x.tipo][0] + (x.note ? ' · ' + x.note : '');
 /* sigle del foglio "Turni Personale Cassa e Park" */
 const TF_LEG = { '1p': '07:00-13:30', '1l': '07:00-13:30', '2p': '13:00-19:30', '2l': '13:00-19:30', '3p': '19:00-01:30', '3l': '19:00-01:30', '1a': '07:30-14:00', '1al': '07:30-14:00', '2a': '13:30-20:00', '2al': '13:30-20:00', '3a': '19:00-01:30', '3al': '19:00-01:30', '09a': '09:00-15:30', '9a': '09:00-15:30', '09al': '09:00-15:30', '9al': '09:00-15:30', '15.3a': '15:30-22:00', '15.3al': '15:30-22:00', fv1: '07:45-14:15', fv2: '14:00-20:30', fm1: '07:45-14:15', fm2: '14:00-20:30', '1': '07:30-14:00', '2': '14:00-20:30', '3': '18:30-01:00', '1point': '07:30-14:00', '2point': '13:30-20:00', '10point': '10:00-16:30' };
 const tfNorm = c => String(c || '').toLowerCase().replace(/\s+/g, '').replace(/,/g, '.').replace(/[*+]+$/, ''); // * e + = cambio turno
-function tfCodice(c) { // sigla → {tipo, ore, note}
+function tfCodice(c) { const r = tfCodice0(c), k = tfNorm(c); if (k === 'mc' || k === 'mrc') { r.mr = true; if (r.tipo !== 'turno') { r.tipo = 'turno'; r.ignota = !r.ore; } } return r; } // MC e MRC = mancato riposo (giorno lavorato)
+function tfCodice0(c) { // sigla → {tipo, ore, note}
   const k = tfNorm(c), my = cfg().legenda, mine = Object.entries(my).find(([s0]) => tfNorm(s0) === k);
   if (mine) return mine[1].ore ? { tipo: 'turno', ore: mine[1].ore, note: mine[1].note || '' } : { tipo: mine[1].tipo || 'riposo', ore: '', note: mine[1].note || '' };
   if (/^(r|rip|riposo)$/.test(k)) return { tipo: 'riposo', ore: '', note: '' };
@@ -150,7 +151,7 @@ function tmCard(ym) { const D = tmDoc(ym), F = D.foglio && D.foglio.id ? D.fogli
     ${F && !D.ok ? `<button class="li" data-tmrileggi="${ym}" style="width:100%;text-align:left;gap:10px;color:var(--pri-d)"><i class="ti ti-scan" style="font-size:20px"></i><b class="sp">Rileggi il foglio allegato</b></button>` : ''}
     ${D.ok ? '' : `<button class="li" data-tmallega="${ym}" style="width:100%;text-align:left;gap:10px;color:var(--pri-d)"><i class="ti ti-paperclip" style="font-size:20px"></i><b class="sp">${F ? 'Sostituisci il foglio' : 'Allega il foglio originale'}</b></button>`}
     ${D.ok ? `<button class="li" data-tmapri="${ym}" style="width:100%;text-align:left;gap:10px;color:var(--ink2)"><i class="ti ti-lock-open" style="font-size:20px"></i><span class="sp">Riapri per modificare</span></button>` : fin ? `<button class="btn" data-tmchiudi="${ym}" style="margin-top:8px"><i class="ti ti-calendar-check"></i>Controlla e chiudi il mese</button>` : ''}</div>`; }
-const tRiga = (ds, x) => { const sg = x && (x.sigla || x.note); return x ? (x.tipo === 'turno' ? `${sg ? sg + ' · ' : ''}${x.ore.join(' ')}${x.str ? ` · +${strHM(x.str)} straord.` : ''}` : turnoTxt(x) + (x.sigla ? ` · ${x.sigla}` : '')) : 'manca'; };
+const tRiga = (ds, x) => { const sg = x && (x.sigla || x.note); return x ? (x.tipo === 'turno' ? `${x.mr ? 'Mancato riposo · ' : ''}${sg ? sg + ' · ' : ''}${x.ore.join(' ')}${x.str ? ` · +${strHM(x.str)} straord.` : ''}` : turnoTxt(x) + (x.sigla ? ` · ${x.sigla}` : '') + (x.str ? ` · +${strHM(x.str)} straord.` : '')) : 'manca'; };
 function tmRighe(ym) { const n = +tmFine(ym).slice(8); let s = ''; for (let g = 1; g <= n; g++) { const ds = `${ym}-${pad(g)}`, x = turnoDi(ds), fe = festivo(ds), dom = parse(ds).getDay() === 0;
   s += `<div class="dd" style="font-size:13.5px"><b style="width:52px;${fe || dom ? 'color:var(--red-d)' : ''}">${GG[parse(ds).getDay()]} ${g}</b><span class="sp"${x ? (x.tipo !== 'turno' ? ' style="color:var(--ink3)"' : '') : ' style="color:var(--red-d);font-weight:800"'}>${esc(tRiga(ds, x))}</span>${fe && x && x.tipo === 'turno' ? '🎉' : ''}</div>`; } return s; }
 function tmChiudi(ym) { const R = pgCalc(ym), M = tmMancano(ym), D = tmDoc(ym);
@@ -195,7 +196,7 @@ function tgHtml(ds) { const x = turnoDi(ds), ym = ds.slice(0, 7), D = tmDoc(ym),
   if (!x) return `<div class="card">${h}<p class="small" style="margin:6px 0 0">Per questo giorno non c'è niente segnato.${fe ? ` Era festivo: ${esc(fe)}.` : ''}</p></div><button class="btn ghost" data-tday="${ds}"><i class="ti ti-plus"></i>Segna questo giorno</button>`;
   const r = pgCalc(ym).giorni.find(z => z.ds === ds) || {}, c = tCol(x), riga = (ic, t) => `<div class="row" style="gap:8px;font-size:14.5px;padding:5px 0;border-top:1px solid var(--line)"><i class="ti ${ic}" style="color:var(--pri);font-size:19px"></i><span class="sp">${t}</span></div>`;
   return `<div class="card">${h}<div style="margin:10px 0;border-radius:16px;padding:12px 14px;background:${c[0]};color:${c[1]}"><div style="font-size:22px;font-weight:900;line-height:1.15">${x.tipo === 'turno' ? esc(x.ore.join(' · ') || 'Turno') : TT[x.tipo][0]}</div><div style="font-size:13px;font-weight:800;opacity:.85">${esc([x.sigla && 'Sigla ' + x.sigla, x.note].filter(Boolean).join(' · ') || (x.tipo === 'turno' ? 'Turno' : ''))}</div></div>
-    ${x.tipo === 'turno' && parse(ds).getDay() === 0 ? riga('ti-sun', 'Domenica lavorata') : ''}${fe ? riga('ti-confetti', `Festivo: <b>${esc(fe)}</b>${x.tipo === 'turno' ? ', lavorato' : ''}`) : x.tipo === 'turno' ? riga('ti-calendar', 'Giorno non festivo') : ''}
+    ${x.mr ? riga('ti-home-cog', '<b>Mancato riposo</b>: giorno di riposo lavorato') : ''}${x.tipo === 'turno' && parse(ds).getDay() === 0 ? riga('ti-sun', 'Domenica lavorata') : ''}${fe ? riga('ti-confetti', `Festivo: <b>${esc(fe)}</b>${x.tipo === 'turno' ? ', lavorato' : ''}`) : x.tipo === 'turno' ? riga('ti-calendar', 'Giorno non festivo') : ''}
     ${x.tipo === 'turno' ? riga('ti-moon', r.not ? `<b>${fq(r.not)} ore</b> di notturno` : 'Niente notturno') : ''}${r.str ? riga('ti-clock-plus', `<b>${strTxt(r.str)}</b> di straordinario (${fq(r.str)} ore)`) : ''}
     ${D.ok ? riga('ti-lock', `Mese chiuso il ${fdate(D.ok)}`) : riga('ti-lock-open', 'Mese non ancora chiuso')}</div>
     ${D.foglio && D.foglio.id ? `<button class="btn ghost" data-tmfoglio="${ym}" style="margin-bottom:8px"><i class="ti ti-photo"></i>Vedi il foglio originale</button>` : ''}
@@ -215,7 +216,7 @@ SCREENS.turni = () => {
   for (let g = 1; g <= dim; g++) { const ds = `${mk}-${pad(g)}`, x = turnoDi(ds), fe = festivo(ds), dom = parse(ds).getDay() === 0, c = x ? tCol(x) : null;
     if (x && x.tipo === 'turno') { gl++; x.ore.forEach(r => { const [a, b] = r.split('–').map(hm); ore += b > a ? b - a : b + 1440 - a; }); } else if (x && x.tipo === 'riposo') rip++;
     const lab = !x ? '' : x.tipo === 'turno' ? (x.sigla || (x.ore[0] || '?').slice(0, 5).replace(/:00$/, '')) : x.sigla || { riposo: 'R', ferie: 'F', malattia: 'M', permesso: 'P' }[x.tipo];
-    cells += `<button class="tcd${ds === t ? ' oggi' : ''}" data-tday="${ds}"><b style="${fe || dom ? 'color:var(--red)' : ''}">${g}</b>${x ? `<span class="tcp" style="background:${c[0]};color:${c[1]}">${esc(lab)}</span>` : ''}${x && x.tipo === 'turno' && x.ore[0] ? `<span class="tco">${x.ore[0].replace('–', '-')}</span>` : ''}${x && x.str ? `<span class="tcp" style="background:var(--amber);color:#fff;font-size:10.5px">+${strHM(x.str)}</span>` : ''}</button>`; }
+    cells += `<button class="tcd${ds === t ? ' oggi' : ''}" data-tday="${ds}"><b style="${fe || dom ? 'color:var(--red)' : ''}">${g}</b>${x ? `<span class="tcp" style="background:${c[0]};color:${c[1]}">${esc(lab)}</span>` : ''}${x && x.tipo === 'turno' && x.ore[0] ? `<span class="tco">${x.ore[0].replace('–', '-')}</span>` : ''}${x && x.mr ? `<span class="tcp" style="background:var(--red);color:#fff;font-size:10.5px">MR</span>` : ''}${x && x.str ? `<span class="tcp" style="background:var(--amber);color:#fff;font-size:10.5px">+${strHM(x.str)}</span>` : ''}</button>`; }
   const R = pgCalc(mk), arch = tmChiusi().filter(k => k !== mk).slice(0, 12);
   return hdr('Turni', 'Il tuo mese di lavoro', 'ti-calendar-time') + tmHome() +
     `<div class="gr2 oggi2" style="margin-bottom:12px">${card(t, 'Oggi')}${card(addDays(t, 1), 'Domani')}</div>` +
@@ -235,13 +236,14 @@ function tForm(ds, fino, force) {
   const ov = ds ? turnoRec(ds) : null, lg = { ...Object.fromEntries(Object.entries(TF_LEG).filter(([k]) => /^(1p|2p|3p|1a|2a|3a|9a|15\.3a)$/.test(k)).map(([k, v]) => [k.toUpperCase().replace('A', 'a'), { ore: v }])), ...cfg().legenda };
   openForm({ title: ds ? `${GGL[parse(ds).getDay()]} ${fdate(ds)}` : 'Segna giorni',
     fields: [{ k: 'data', l: 'Giorno', type: 'date', req: 1 }, { k: 'fino', l: 'Fino al (per più giorni di fila, facoltativo)', type: 'date', show: () => !ov },
-      { k: 'tipo', l: 'Cosa', type: 'seg', opts: Object.entries(TT).map(([k, x]) => [k, x[0]]) }, { k: 'ore', l: 'Orario', ph: '13:00-19:30', show: v => (v.tipo || 'turno') === 'turno' },
+      { k: 'tipo', l: 'Cosa', type: 'seg', opts: [['turno', 'Turno'], ['mr', 'Mancato riposo'], ...Object.entries(TT).filter(([k]) => k !== 'turno').map(([k, x]) => [k, x[0]])] }, { k: 'ore', l: 'Orario', ph: '13:00-19:30', show: v => ['turno', 'mr'].includes(v.tipo || 'turno') },
+      { k: 'hmr', type: 'note', l: '<b>Mancato riposo</b>: era il tuo giorno di riposo ma hai lavorato. In busta è una voce a parte e il giorno conta anche nel turno ciclico.', show: v => v.tipo === 'mr' },
       { k: 'sigla', l: 'Sigla nel foglio (facoltativa)', ph: '2P, 1a, RA…' },
-      { k: 'str', l: 'Straordinario (ore:minuti, facoltativo)', ph: '2:53 oppure 0:30', show: v => (v.tipo || 'turno') === 'turno' }, { k: 'note', l: 'Note', ph: 'Cambio con…, corso…' }],
-    val: ov ? { ...ov, str: strHM(strOre(ov.str) || 0) } : { data: ds || today(), tipo: 'turno', fino: fino || '' },
-    extra: `<div class="fl"><label>Sigle veloci</label><div class="row" style="gap:6px;flex-wrap:wrap">${Object.entries(lg).map(([k, v]) => `<button class="pl" data-tsig="${esc(k)}" style="background:var(--pri-l);color:var(--pri-d);padding:7px 11px;font-size:13px">${esc(k)} <span style="font-weight:600">${esc(v.ore || v.note || TT[v.tipo || 'riposo'][0])}</span></button>`).join('')}${['R', 'RA', 'F', 'C', 'MRC', '104', 'CP', 'CS'].map(k => `<button class="pl" data-tsig="${k}" style="background:var(--green-l);color:var(--green-d);padding:7px 11px;font-size:13px">${k}</button>`).join('')}</div></div>`,
-    onSave: v => { const tipo = v.tipo || 'turno', so = tipo === 'turno' ? strOre(v.str) : 0; if (so == null) return 'Straordinario non valido: scrivi per esempio 2:53'; if (tipo === 'turno' && !parseRanges(v.ore).length) return 'Scrivi l\'orario, per esempio 13:00-19:30';
-      const o = { tipo, ore: tipo === 'turno' ? parseRanges(v.ore).join(', ').replace(/–/g, '-') : '', note: v.note || '', sigla: v.sigla || '', str: so || 0 };
+      { k: 'str', l: 'Straordinario (ore:minuti, facoltativo)', ph: '2:53 oppure 0:30', show: v => ['turno', 'mr', 'riposo'].includes(v.tipo || 'turno') }, { k: 'note', l: 'Note', ph: 'Cambio con…, corso…' }],
+    val: ov ? { ...ov, tipo: ov.mr ? 'mr' : ov.tipo || 'turno', str: strHM(strOre(ov.str) || 0) } : { data: ds || today(), tipo: 'turno', fino: fino || '' },
+    extra: `<div class="fl"><label>Sigle veloci</label><div class="row" style="gap:6px;flex-wrap:wrap">${Object.entries(lg).map(([k, v]) => `<button class="pl" data-tsig="${esc(k)}" style="background:var(--pri-l);color:var(--pri-d);padding:7px 11px;font-size:13px">${esc(k)} <span style="font-weight:600">${esc(v.ore || v.note || TT[v.tipo || 'riposo'][0])}</span></button>`).join('')}${['R', 'RA', 'F', 'C', 'MC', 'MRC', '104', 'CP', 'CS'].map(k => `<button class="pl" data-tsig="${k}" style="background:var(--green-l);color:var(--green-d);padding:7px 11px;font-size:13px">${k}</button>`).join('')}</div></div>`,
+    onSave: v => { const mr = v.tipo === 'mr', tipo = mr ? 'turno' : v.tipo || 'turno', so = tipo === 'turno' || tipo === 'riposo' ? strOre(v.str) : 0; if (so == null) return 'Straordinario non valido: scrivi per esempio 2:53'; if (tipo === 'turno' && !parseRanges(v.ore).length) return 'Scrivi l\'orario, per esempio 13:00-19:30';
+      const o = { tipo, ore: tipo === 'turno' ? parseRanges(v.ore).join(', ').replace(/–/g, '-') : '', note: v.note || '', sigla: v.sigla || '', str: so || 0, mr };
       const end = !ov && v.fino && v.fino > v.data ? v.fino : v.data; for (let q = v.data, i = 0; q <= end && i < 62; q = addDays(q, 1), i++) if (tmChiuso(q)) return `${tmNomeU(q.slice(0, 7))} è chiuso: riaprilo per modificarlo`;
       if (ov) { DB.set('turni', ov.id, { ...ov, ...o, data: v.data }); return; }
       let d0 = v.data, n = 0;
@@ -333,9 +335,13 @@ async function tfLeggi() { const T = S.ui.tfImg, cols = T.cols || tfCols(); if (
   if (S.mode !== 'cloud') { toast('Per leggere le sigle serve l\'accesso con il tuo account'); return; }
   sheet(`<div style="text-align:center;padding:30px 10px"><i class="ti ti-table" style="font-size:46px;color:var(--pri)"></i><h2 style="margin:10px 0 4px">Leggo i turni…</h2><p class="small">10-30 secondi</p><div class="rbar" style="margin-top:14px"><div id="tfBar" style="width:5%;background:var(--pri);transition:width 1s"></div></div></div>`);
   let pc = 5; const tm = setInterval(() => { pc = Math.min(92, pc + (92 - pc) * .1); const e = $('#tfBar'); if (e) e.style.width = pc + '%'; }, 700);
-  try { const img = tfMosaic(cols).toDataURL('image/jpeg', .9), body = { img, nome: T.nome, mosaico: cols.length };
-    let r; try { r = await apiCall('/api/turni', body); } catch (e1) { if (!/fetch|network|rete|abort/i.test(e1.message)) throw e1; r = await apiCall('/api/turni', body); }
-    let G = (r.giorni || []).filter(x => x.g >= 1 && x.g <= cols.length && x.c);
+  try { // una settimana alla volta (7 riquadri): con tutto il mese insieme l'AI poteva rileggere due volte la stessa riga e slittare di 7 giorni
+    const sett = []; for (let i = 0; i < cols.length; i += 7) sett.push(cols.map((_, k) => k).slice(i, i + 7));
+    const leggi = async L => { const body = { img: tfMosaic(cols, false, L).toDataURL('image/jpeg', .92), nome: T.nome, mosaico: cols.length, lista: L.map(i => i + 1) };
+      let r; try { r = await apiCall('/api/turni', body); } catch (e1) { if (!/fetch|network|rete|abort|tempo|leggibile/i.test(e1.message)) throw e1; r = await apiCall('/api/turni', body); }
+      return (r.giorni || []).filter(x => x.c && L.includes(x.g - 1)); };
+    const RR = await Promise.allSettled(sett.map(leggi)); if (RR.every(x => x.status === 'rejected')) throw RR[0].reason;
+    let G = []; RR.forEach(x => { if (x.status === 'fulfilled') x.value.forEach(z => { if (!G.some(q => q.g === z.g)) G.push(z); }); });
     const manca = cols.map((_, i) => i).filter(i => !G.some(x => x.g === i + 1)); // giorni rimasti senza sigla: li rileggo da soli, più grandi
     if (manca.length && manca.length < cols.length) { const e = $('#tfBar'); if (e) e.parentElement.insertAdjacentHTML('afterend', `<p class="small" style="margin-top:10px">Rileggo ${manca.length} ${manca.length === 1 ? 'giorno' : 'giorni'} che non avevo letto bene…</p>`);
       try { const r2 = await apiCall('/api/turni', { img: tfMosaic(cols, false, manca).toDataURL('image/jpeg', .92), nome: T.nome, mosaico: cols.length, lista: manca.map(i => i + 1) }); (r2.giorni || []).forEach(x => { if (x.c && manca.includes(x.g - 1) && !G.some(z => z.g === x.g)) G.push(x); }); } catch (e2) { } }
@@ -345,7 +351,7 @@ async function tfLeggi() { const T = S.ui.tfImg, cols = T.cols || tfCols(); if (
   catch (e) { clearInterval(tm); sheet(`<div style="text-align:center;padding:24px 10px"><i class="ti ti-table-off" style="font-size:44px;color:var(--red)"></i><h2 style="margin:10px 0 6px">Non sono riuscito a leggerlo</h2><p class="small">${esc(/fetch|network/i.test(e.message) ? 'La connessione si è interrotta mentre leggevo il foglio.' : e.message)}</p><button class="btn" data-a="tfBack" style="margin-top:8px"><i class="ti ti-refresh"></i>Riprova</button></div>`); } }
 function turniFotoDiff() {
   const R = S.ui.tfRes, dim = new Date(R.anno, R.mese, 0).getDate();
-  R.L = R.L || R.giorni.filter(x => x.g <= dim).map(x => { const ds = `${R.anno}-${pad(R.mese)}-${pad(x.g)}`, nw = tfCodice(x.c), old = turnoDi(ds), same = old && old.tipo === nw.tipo && (nw.tipo !== 'turno' || parseRanges(nw.ore).join() === old.ore.join()) && (old.sigla || '') === x.c;
+  R.L = R.L || R.giorni.filter(x => x.g <= dim).map(x => { const ds = `${R.anno}-${pad(R.mese)}-${pad(x.g)}`, nw = tfCodice(x.c), old = turnoDi(ds), same = old && old.tipo === nw.tipo && !!old.mr === !!nw.mr && (nw.tipo !== 'turno' || parseRanges(nw.ore).join() === old.ore.join()) && (old.sigla || '') === x.c;
     return { ds, c: x.c, nw, old, same, on: !same }; });
   const ymR = `${R.anno}-${pad(R.mese)}`, blocc = !!tmDoc(ymR).ok, ch = R.L.filter(x => !x.same), n = R.L.filter(x => x.on).length, nowTxt = x => x.nw.tipo === 'turno' ? (x.nw.ore ? parseRanges(x.nw.ore).join(' · ') : 'orario da scegliere') : TT[x.nw.tipo][0] + (x.nw.note ? ' · ' + x.nw.note : '');
   const ign = [...new Set(ch.filter(x => x.nw.ignota).map(x => x.c))];
@@ -362,7 +368,7 @@ function tfReset(auto) { if (!S.ui.tfImg) return; Object.assign(S.ui.tfImg, { yH
 function turniFotoOk() {
   const R = S.ui.tfRes, ymR = `${R.anno}-${pad(R.mese)}`, fF = S.ui.tfImg && !S.ui.tfImg.riletto && S.ui.tfImg.f; let n = 0;
   if (R.L.some(x => x.on) && tmDoc(ymR).ok) tmSet(ymR, { ok: '' }); if (fF) tmAllega(ymR, fF);
-  R.L.filter(x => x.on).forEach(x => { const ex = turnoRec(x.ds), o = { data: x.ds, tipo: x.nw.tipo, ore: x.nw.ore || '', note: x.nw.note || '', sigla: x.c, str: ex ? strOre(ex.str) || 0 : 0 }; if (ex) DB.set('turni', ex.id, { ...ex, ...o }); else DB.add('turni', { ...o, t: Date.now() }); n++; });
+  R.L.filter(x => x.on).forEach(x => { const ex = turnoRec(x.ds), o = { data: x.ds, tipo: x.nw.tipo, ore: x.nw.ore || '', note: x.nw.note || '', sigla: x.c, mr: !!x.nw.mr, str: ex ? strOre(ex.str) || 0 : 0 }; if (ex) DB.set('turni', ex.id, { ...ex, ...o }); else DB.add('turni', { ...o, t: Date.now() }); n++; });
   S.ui.tfRes = null; S.ui.tfImg = null; closeSheet(); S.ui.tMese = ymR; render(); toast(n ? `${n} ${n === 1 ? 'giorno aggiornato' : 'giorni aggiornati'} · ${MESI[R.mese - 1]}` : `Foglio allegato a ${tmNome(ymR)}`); }
 function sigForm(sig, after) { const L = cfg().legenda, cur = Object.entries(L).find(([k]) => tfNorm(k) === tfNorm(sig)), v0 = cur ? cur[1] : {};
   openForm({ title: sig ? `Sigla ${sig}` : 'Nuova sigla', fields: [{ k: 'sigla', l: 'Sigla', req: 1, ph: 'es. 2P, MC, 15.3al' }, { k: 'tipo', l: 'Cos\'è', type: 'seg', opts: [['turno', 'Turno'], ['riposo', 'Riposo'], ['ferie', 'Ferie'], ['permesso', 'Permesso/assenza'], ['malattia', 'Malattia']] }, { k: 'ore', l: 'Orario', ph: '13:00-19:30', show: v => v.tipo === 'turno' }, { k: 'note', l: 'Descrizione (facoltativa)', ph: 'Mancato riposo, congedo…' }],
@@ -417,7 +423,7 @@ const aiVoci = r => (r.voci || []).map(v => ({ d: String(v.descrizione || ''), q
 const PG_VOCI = [
   ['gg', 'Turno ciclico (giorni lavorati)', /TURNO\s*CICLICO/i, 'giorni'], ['gg2', 'Indennità di rischio', /IND(ENNIT[AÀ]'?)?\.?\s*DI\s*RISCHIO/i, 'giorni'],
   ['rip', 'Riposi', /^(\d+\s+)?RIPOSI\b/i, 'giorni'], ['dom', 'Indennità domenicale', /DOMENICAL/i, 'domeniche'], ['fest', 'Lavoro festivo', /LAVORO\s+FESTIVO/i, 'giornate'],
-  ['not', 'Lavoro notturno', /LAVORO\s+NOTTURNO/i, 'ore'], ['str', 'Straordinario', /STRAORDINARIO/i, 'ore'],
+  ['not', 'Lavoro notturno', /LAVORO\s+NOTTURNO/i, 'ore'], ['str', 'Straordinario', /STRAORDINARIO/i, 'ore'], ['mr', 'Mancato riposo', /MANCATO\s+RIPOSO/i, 'giorni'],
   ['p104', 'Permessi legge 104', /L\.?\s*104/i, 'giorni'], ['cstr', 'Congedo straordinario', /CONGEDO\s+STRAORD/i, 'giorni'], ['cpar', 'Congedo parentale', /CONG(EDO|\.)\s*PARENT/i, 'giorni']];
 /* che assenza è un giorno di permesso: 104, congedo straordinario (151/2001), congedo parentale */
 const assenza = x => { if (!x || x.tipo !== 'permesso') return ''; const t = `${x.note || ''} ${x.sigla || ''}`; return /104/.test(t) ? 'p104' : /straord/i.test(t) || /^cs$/i.test(x.sigla || '') ? 'cstr' : /parental/i.test(t) || /^cp$/i.test(x.sigla || '') ? 'cpar' : ''; };
@@ -568,17 +574,17 @@ const N_IN = 22 * 60, N_OUT = 5 * 60; // notturno ASM dalle 22 alle 5
 const pgOff = ym => { const c = cfg(); return (c.dal && ym < c.dal) ? 'dal' : (c.ign || []).includes(ym) ? 'ign' : ''; };
 /* regola ASM: ogni turno conta tutto nel giorno (e nel mese) in cui inizia; festivo e domenicale a giornata, notturno e straordinario a ore */
 function pgCalc(ym) { const y = +ym.slice(0, 4), mo = +ym.slice(5, 7), n = new Date(y, mo, 0).getDate();
-  const W = [[-1440 + N_IN, N_OUT], [N_IN, 1440 + N_OUT], [1440 + N_IN, 2880 + N_OUT]], R = { gg: 0, dom: 0, fest: 0, not: 0, str: 0, rip: 0, fer: 0, mal: 0, per: 0, p104: 0, cstr: 0, cpar: 0, giorni: [] };
+  const W = [[-1440 + N_IN, N_OUT], [N_IN, 1440 + N_OUT], [1440 + N_IN, 2880 + N_OUT]], R = { gg: 0, mr: 0, dom: 0, fest: 0, not: 0, str: 0, rip: 0, fer: 0, mal: 0, per: 0, p104: 0, cstr: 0, cpar: 0, giorni: [] };
   const ovl = (a, b) => W.reduce((s, [x, z]) => s + Math.max(0, Math.min(b, z) - Math.max(a, x)), 0);
   for (let g = 1; g <= n; g++) { const ds = `${ym}-${pad(g)}`, x = turnoDi(ds); if (!x) continue; const rec = { ds, x, not: 0, str: 0, dom: false, fe: '' };
     const sp = x.tipo === 'turno' ? x.ore.map(r => { const [a, b] = r.split('–'); let s = hm(a), e = hm(b); if (e <= s) e += 1440; return [s, e]; }) : [];
-    if (x.tipo === 'turno' && sp.length) { R.gg++; if (parse(ds).getDay() === 0) { R.dom++; rec.dom = true; }
+    if (x.tipo === 'turno' && sp.length) { R.gg++; if (x.mr) { R.mr++; rec.mr = true; } if (parse(ds).getDay() === 0) { R.dom++; rec.dom = true; }
       const fe = festivo(ds); if (fe) { R.fest++; rec.fe = fe; }
       sp.forEach(([s, e]) => { rec.not += ovl(s, e) / 60; }); rec.str = x.str; R.str += rec.str; R.not += rec.not; }
-    else if (x.tipo === 'riposo') R.rip++; else if (x.tipo === 'ferie') R.fer++; else if (x.tipo === 'malattia') R.mal++; else if (x.tipo === 'permesso') { R.per++; const a = assenza(x); if (a) R[a]++; }
+    else if (x.tipo === 'riposo') { R.rip++; if (x.str) { rec.str = x.str; R.str += x.str; } } else if (x.tipo === 'ferie') R.fer++; else if (x.tipo === 'malattia') R.mal++; else if (x.tipo === 'permesso') { R.per++; const a = assenza(x); if (a) R[a]++; }
     R.giorni.push(rec); }
   R.not = Math.round(R.not * 100) / 100; R.str = Math.round(R.str * 100) / 100; return R; }
-function pgConfronto(ym) { const B = bpMese(ym), V = (B && B.voci) || [], R = pgCalc(ym), calc = { gg: R.gg, gg2: R.gg, dom: R.dom, fest: R.fest, not: R.not, str: R.str, rip: R.rip, p104: R.p104, cstr: R.cstr, cpar: R.cpar };
+function pgConfronto(ym) { const B = bpMese(ym), V = (B && B.voci) || [], R = pgCalc(ym), calc = { gg: R.gg, gg2: R.gg, mr: R.mr, dom: R.dom, fest: R.fest, not: R.not, str: R.str, rip: R.rip, p104: R.p104, cstr: R.cstr, cpar: R.cpar };
   const used = new Set(); // ogni riga della busta vale per una sola voce
   const L = PG_VOCI.map(([k, l, rx, u]) => { const vi = V.findIndex((z, i) => !used.has(i) && rx.test(z.d)); const v = vi >= 0 ? V[vi] : null; if (vi >= 0) used.add(vi); const q = calc[k];
     const cong = k === 'cstr' || k === 'cpar', vq = !v ? 0 : cong && v.q === 1 && v.b > 1 && Number.isInteger(v.b) ? v.b : v.q; // nel congedo ASM i giorni stanno nella colonna Base (1,00 · 29,00000)
@@ -605,7 +611,7 @@ SCREENS.controllo = () => {
   const nav = `<div class="card row" style="padding:8px"><button class="ib" data-pgm="-1" aria-label="Mese prima" style="background:var(--pri-l);color:var(--pri-d)"><i class="ti ti-chevron-left"></i></button><div class="sp" style="text-align:center"><b style="font-size:18px">${MESI[mo - 1]} ${y}</b><div class="small">${B ? `busta caricata${V.length ? ` · ${V.length} voci` : ''}` : 'busta non caricata'}</div></div><button class="ib" data-pgm="1" aria-label="Mese dopo" style="background:var(--pri-l);color:var(--pri-d)"><i class="ti ti-chevron-right"></i></button></div>`;
   const rows = pgRows(ym);
   const sig = x => x.tipo === 'turno' ? x.sigla || x.note || 'turno' : (x.sigla || TT[x.tipo][0].toLowerCase());
-  const det = R.giorni.map(r => `<div class="dd" style="${r.x.tipo !== 'turno' ? 'opacity:.6' : ''}"><b style="width:52px">${GG[parse(r.ds).getDay()]} ${+r.ds.slice(8)}</b><span class="sp">${esc(sig(r.x))}${r.x.tipo === 'turno' ? ` <span style="color:var(--ink3)">${esc(r.x.ore.join(' '))}</span>` : ''}</span>${r.dom ? '<span title="domenica">☀️</span>' : ''}${r.fe ? `<span title="${esc(r.fe)}">🎉</span>` : ''}${r.not ? `<span>🌙 ${fq(r.not)} h</span>` : ''}${r.str ? `<span>⏱ ${strHM(r.str)}</span>` : ''}</div>`).join('');
+  const det = R.giorni.map(r => `<div class="dd" style="${r.x.tipo !== 'turno' ? 'opacity:.6' : ''}"><b style="width:52px">${GG[parse(r.ds).getDay()]} ${+r.ds.slice(8)}</b><span class="sp">${esc(sig(r.x))}${r.x.tipo === 'turno' ? ` <span style="color:var(--ink3)">${esc(r.x.ore.join(' '))}</span>` : ''}</span>${r.dom ? '<span title="domenica">☀️</span>' : ''}${r.fe ? `<span title="${esc(r.fe)}">🎉</span>` : ''}${r.not ? `<span>🌙 ${fq(r.not)} h</span>` : ''}${r.mr ? '<span class="pl" style="background:var(--red-l);color:var(--red-d);font-size:11px">MR</span>' : ''}${r.str ? `<span>⏱ ${strHM(r.str)}</span>` : ''}</div>`).join('');
   const st = pgSt(ym);
   return hdr('Controllo', 'La busta confrontata con i tuoi turni', 'ti-scale') + `<div class="split"><div>` + pgRiep() + nav +
     `<div class="kpis">${[['ti-briefcase', R.gg, 'giorni lavorati', 'pri'], ['ti-home', R.rip, 'riposi', 'green'], ['ti-sun', R.dom, R.dom === 1 ? 'domenica' : 'domeniche', 'amber'], ['ti-confetti', R.fest, R.fest === 1 ? 'festivo' : 'festivi', 'red'], ['ti-moon', fq(R.not), 'ore notturno', 'purple'], ['ti-clock-plus', strHM(R.str) || '0', 'straordinario', 'blue']].map(([ic, v, l, c]) => `<div class="kpi"><i class="ti ${ic}" style="color:var(--${c})"></i><b>${v}</b><span>${l}</span></div>`).join('')}</div>` +
@@ -709,7 +715,7 @@ function closeSheet() { $('#sheet').classList.remove('on'); document.body.style.
 $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
 function openForm(o) { sheetCtx = o; const v = { ...(o.val || {}) }; o.cur = v;
   const fld = f => { const val = v[f.k] ?? ''; let inp;
-    if (f.type === 'note') return `<div class="fl" data-fl="${f.k}"><p class="small" style="margin:-4px 2px 4px">${f.l}</p></div>`;
+    if (f.type === 'note') return `<div class="fl" data-fl="${f.k}" style="${f.show && !f.show(v) ? 'display:none' : ''}"><p class="small" style="margin:-4px 2px 4px">${f.l}</p></div>`;
     if (f.type === 'seg') inp = `<div class="seg${f.cls ? ' ' + f.cls : ''}" data-seg="${f.k}">${f.opts.map(([k, l]) => `<button type="button" data-v="${esc(k)}" class="${String(val) === String(k) ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>`;
     else if (f.type === 'select') inp = `<select id="f_${f.k}">${f.opts.map(([k, l]) => `<option value="${esc(k)}" ${String(val) === String(k) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
     else if (f.type === 'textarea') inp = `<textarea id="f_${f.k}" placeholder="${esc(f.ph || '')}">${esc(val)}</textarea>`;
@@ -739,7 +745,7 @@ document.addEventListener('click', e => { const t = e.target; let b;
   if ((b = t.closest('[data-tmcal]'))) { closeSheet(); S.ui.tab = 'turni'; S.ui.tMese = b.dataset.tmcal; render(); window.scrollTo(0, 0); toast('Tocca il giorno da correggere'); return; }
   if ((b = t.closest('[data-tmallega]'))) { const ym = b.dataset.tmallega, fi = document.createElement('input'); fi.type = 'file'; fi.accept = 'image/*'; fi.onchange = async () => { if (fi.files[0] && await tmAllega(ym, fi.files[0])) toast(`Foglio allegato a ${tmNome(ym)}`); }; fi.click(); return; }
   if ((b = t.closest('[data-tfoff]')) && S.ui.tfImg) { const T = S.ui.tfImg; T.off = Math.max(-3, Math.min(3, (T.off || 0) + +b.dataset.tfoff)); T.cols = null; tfStep(); return; }
-  if ((b = t.closest('[data-tsig]'))) { const k = b.dataset.tsig, x = tfCodice(k); sheetCtx.cur.tipo = x.tipo; document.querySelectorAll('#sheet [data-seg=tipo] button').forEach(z => z.classList.toggle('on', z.dataset.v === x.tipo)); formVis(); const o1 = $('#f_ore'), s1 = $('#f_sigla'), n1 = $('#f_note'); if (o1) o1.value = x.ore || ''; if (s1) s1.value = k; if (n1 && x.note) n1.value = x.note; return; }
+  if ((b = t.closest('[data-tsig]'))) { const k = b.dataset.tsig, x = tfCodice(k), tp = x.mr ? 'mr' : x.tipo; sheetCtx.cur.tipo = tp; document.querySelectorAll('#sheet [data-seg=tipo] button').forEach(z => z.classList.toggle('on', z.dataset.v === tp)); formVis(); const o1 = $('#f_ore'), s1 = $('#f_sigla'), n1 = $('#f_note'); if (o1) o1.value = x.ore || ''; if (s1) s1.value = k; if (n1 && x.note) n1.value = x.note; return; }
   if ((b = t.closest('[data-tfimg]')) && S.ui.tfImg) { const T = S.ui.tfImg, rc = b.getBoundingClientRect(), y = Math.max(0, Math.min(1, (e.clientY - rc.top) / rc.height)), xf = Math.max(0, Math.min(1, (e.clientX - rc.left) / rc.width)); if (T.yH == null) T.yH = y; else if (T.yR == null) { if (Math.abs(y - T.yH) < .022) { toast(`Quella è la riga dei giorni: tocca il nome ${T.nome}`); return; } const q = tfAggancia(y); T.yR = q.y; if (q.band) T.band = q.band; } else if (T.man && T.c1 == null) T.c1 = xf; else if (T.man && T.cN == null) T.cN = xf; else return; tfStep(); return; }
   if ((b = t.closest('[data-tfmm]')) && S.ui.tfImg) { Object.assign(S.ui.tfImg, { mese: b.dataset.tfmm, cols: null, off: 0, rip: false }); tfStep(); return; }
   if ((b = t.closest('[data-tfmv]')) && S.ui.tfImg) { const T = S.ui.tfImg; T.yR = Math.max(0, Math.min(1, T.yR + (+b.dataset.tfmv) * T.band * .25)); T.fine = true; T.cols = null; tfStep(); return; }
