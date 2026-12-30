@@ -1,7 +1,7 @@
 'use strict';
 /* Busta Chiara — turni, buste paga e controllo della busta sui turni (ASM Taormina).
    Ognuno entra con il proprio account: i dati stanno in Firestore sotto users/{uid}. */
-const VER = '1.16.0';
+const VER = '1.16.1';
 
 /* ============ utilità ============ */
 const $ = s => document.querySelector(s);
@@ -662,7 +662,7 @@ function pgCalc(ym) { const y = +ym.slice(0, 4), mo = +ym.slice(5, 7), n = new D
     const sp = x.tipo === 'turno' ? x.ore.map(r => { const [a, b] = r.split('–'); let s = hm(a), e = hm(b); if (e <= s) e += 1440; return [s, e]; }) : [];
     if (x.tipo === 'turno' && sp.length) { R.gg++; if (x.mr) { R.mr++; rec.mr = true; } if (parse(ds).getDay() === 0) { R.dom++; rec.dom = true; }
       const fe = festivo(ds); if (fe && fe !== 'Pasqua') { R.fest++; rec.fe = fe; } // Pasqua è sempre domenica: in busta va solo come domenicale
-      sp.forEach(([s, e]) => { rec.not += ovl(s, e) / 60; }); rec.str = x.str; R.str += rec.str; R.not += rec.not; }
+      sp.forEach(([s, e], i) => { if (i === sp.length - 1 && x.str > 0) e += Math.round(x.str * 60); rec.not += ovl(s, e) / 60; }); /* lo straordinario attaccato al turno conta anche per il notturno (busta dic 2024: 16 ore) */ rec.str = x.str; R.str += rec.str; R.not += rec.not; }
     else if (x.tipo === 'riposo') { R.rip++; if (x.str) { rec.str = x.str; R.str += x.str; } } else if (x.tipo === 'ferie') R.fer++; else if (x.tipo === 'malattia') R.mal++; else if (x.tipo === 'permesso') { R.per++; const a = assenza(x); if (a) R[a]++; }
     R.giorni.push(rec); }
   R.not = Math.round(R.not * 100) / 100; R.str = Math.round(R.str * 100) / 100; return R; }
