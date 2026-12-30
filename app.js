@@ -1,7 +1,7 @@
 'use strict';
 /* Busta Chiara — turni, buste paga e controllo della busta sui turni (ASM Taormina).
    Ognuno entra con il proprio account: i dati stanno in Firestore sotto users/{uid}. */
-const VER = '1.13.1';
+const VER = '1.14.0';
 
 /* ============ utilità ============ */
 const $ = s => document.querySelector(s);
@@ -28,7 +28,7 @@ const empty = (ic, t, s) => `<div class="empty"><i class="ti ${ic}"></i><b>${t}<
 const ldS = src => new Promise((r, j) => { const s = document.createElement('script'); s.src = src; s.onload = r; s.onerror = j; document.head.appendChild(s); });
 
 /* ============ stato e dati ============ */
-const S = { turni: [], buste: [], config: {}, ui: { tab: 'turni' }, mode: 'demo', user: null, ready: false };
+const S = { turni: [], buste: [], config: {}, ui: (() => { try { const v = JSON.parse(localStorage.getItem('busta-vista') || 'null'); if (v && ['turni', 'buste', 'controllo', 'profilo'].includes(v.tab)) return { tab: v.tab, pgM: v.pgM, tMese: v.tMese, bpY: v.bpY }; } catch (e) { } return { tab: 'turni' }; })(), mode: 'demo', user: null, ready: false };
 const COLLS = ['turni', 'buste', 'config'];
 const cfg = () => { const { id, ...c } = S.config.impost || {}; return { legenda: {}, seg: {}, ign: [], dal: '', tfr: 'fondo', nomeFoglio: '', ...c }; };
 /* data di assunzione: prima non si segnano turni e non si chiedono buste */
@@ -117,7 +117,7 @@ const TABS = [['turni', 'Turni', 'ti-calendar-time'], ['buste', 'Buste paga', 't
 const hdr = (t, s, ic) => `<div class="hd"><div class="hic"><i class="ti ${ic}"></i></div><div class="sp"><h1>${t}</h1><p class="sub">${s}</p></div><button class="ib" data-guida="${GUIDA_TAB[S.ui.tab] || 0}" aria-label="Come funziona" title="Come funziona" style="background:var(--pri-l);color:var(--pri-d)"><i class="ti ti-help"></i></button></div>`;
 function render() {
   if (!S.ready) return;
-  if (navLast && navLast.tab !== S.ui.tab && !navPop) { navStack.push(navLast); if (navStack.length > 30) navStack.shift(); } navPop = false; navLast = { tab: S.ui.tab, pgM: S.ui.pgM, tMese: S.ui.tMese };
+  if (navLast && navLast.tab !== S.ui.tab && !navPop) { navStack.push(navLast); if (navStack.length > 30) navStack.shift(); } navPop = false; navLast = { tab: S.ui.tab, pgM: S.ui.pgM, tMese: S.ui.tMese }; try { localStorage.setItem('busta-vista', JSON.stringify({ tab: S.ui.tab, pgM: S.ui.pgM, tMese: S.ui.tMese, bpY: S.ui.bpY })); } catch (e) { } // dopo un aggiornamento della pagina si riparte da qui
   const tab = S.ui.tab, ap = apertiCount(), tc = tmDaChiudere().length;
   $('#nav').style.display = '';
   $('#nav').innerHTML = `<div><span class="brand"><span class="logo"><i class="ti ti-file-dollar"></i></span><b>Busta Chiara</b></span>${TABS.map(([k, l, ic]) => `<button data-tab="${k}" class="${k === tab ? 'on' : ''}"><i class="ti ${ic}"></i>${l}${k === 'controllo' && ap ? `<em>${ap}</em>` : k === 'turni' && tc ? `<em>${tc}</em>` : ''}</button>`).join('')}</div>`;
@@ -613,14 +613,27 @@ function bpView(id) { const d = S.buste.find(x => x.id === id); if (!d) return; 
     ${d.file ? `<button class="btn" data-file="${d.file.id}" style="margin-bottom:12px"><i class="ti ti-file-text"></i>Apri la busta (${d.file.type === 'application/pdf' ? 'PDF' : 'foto'})</button>` : `<button class="btn ghost" data-bpattach="${d.id}" style="margin-bottom:12px"><i class="ti ti-paperclip"></i>Allega il file della busta</button>`}
     ${ym && (d.mensilita || 'ordinaria') === 'ordinaria' ? `<button class="btn ghost" data-pggo="${ym}" style="margin-bottom:12px"><i class="ti ti-scale"></i>Controlla con i turni</button>` : ''}
     <div class="sec">Voci con quantità</div>${V.length ? `<div class="card" style="overflow-x:auto"><table class="tbl"><tr><th>Voce</th><th>Q.tà</th><th>Base</th><th>Importo</th></tr>${V.filter(v => v.q || v.e).map(v => `<tr style="${PG_VOCI.some(([, , rx]) => rx.test(v.d)) ? 'background:var(--pri-l)' : ''}"><td>${esc(v.d)}</td><td>${fq(v.q)}</td><td>${esc(v.bs || (v.b ? String(v.b).replace('.', ',') : ''))}</td><td>${v.e ? f2(v.e) : ''}</td></tr>`).join('')}</table></div>` : `<div class="card small">Non ho ancora le voci di questa busta.</div>`}
-    <div class="gr2"><button class="btn ghost" data-bpreread="${d.id}" style="margin:0"><i class="ti ti-refresh"></i>Rileggi</button><button class="btn ghost" data-bpedit="${d.id}" style="margin:0"><i class="ti ti-pencil"></i>Modifica</button></div>`); }
+    <div class="sec"><i class="ti ti-tool"></i>Sistema questa busta</div><div class="card" style="padding:4px 14px">
+      <button class="li" data-bpsposta="${d.id}" style="width:100%;text-align:left;gap:12px"><i class="ti ti-calendar-share" style="font-size:22px;color:var(--pri)"></i><span class="sp"><b>Sposta in un altro mese</b><span class="small" style="display:block">ora è ${esc(bpNome(d))}</span></span><i class="ti ti-chevron-right" style="color:var(--ink3)"></i></button>
+      <button class="li" data-bpedit="${d.id}" style="width:100%;text-align:left;gap:12px"><i class="ti ti-pencil" style="font-size:22px;color:var(--pri)"></i><span class="sp"><b>Modifica gli importi</b><span class="small" style="display:block">netto, lordo, trattenute, TFR…</span></span><i class="ti ti-chevron-right" style="color:var(--ink3)"></i></button>
+      ${d.file ? `<button class="li" data-bpreread="${d.id}" style="width:100%;text-align:left;gap:12px"><i class="ti ti-refresh" style="font-size:22px;color:var(--pri)"></i><span class="sp"><b>Rileggi il file</b><span class="small" style="display:block">rifà la lettura di importi e voci</span></span></button>` : ''}
+      ${d.file ? `<button class="li" data-bpattach="${d.id}" style="width:100%;text-align:left;gap:12px"><i class="ti ti-file-upload" style="font-size:22px;color:var(--pri)"></i><span class="sp"><b>Sostituisci il file</b><span class="small" style="display:block">se hai caricato il PDF o la foto sbagliata</span></span></button>` : ''}
+      <button class="li" data-bpdel="${d.id}" style="width:100%;text-align:left;gap:12px;border-bottom:none;color:var(--red-d)"><i class="ti ti-trash" style="font-size:22px"></i><span class="sp"><b>Elimina la busta</b><span class="small" style="display:block;color:inherit">cancella dati e file allegato</span></span></button></div>`); }
+function bpSposta(id) { const d = S.buste.find(x => x.id === id); if (!d) return;
+  openForm({ title: 'Sposta in un altro mese', saveLabel: 'Sposta', fields: bpCampiMese(+d.anno || +today().slice(0, 4)), val: { mese: String(d.mese || ''), anno: String(d.anno || today().slice(0, 4)), mensilita: d.mensilita || 'ordinaria' },
+    onSave: v => { const mn = v.mensilita || 'ordinaria', m = mn === 'ordinaria' ? +v.mese || 0 : mn === 'tredicesima' ? 12 : 6, y = +v.anno; if (mn === 'ordinaria' && !m) return 'Scegli il mese';
+      const dup = S.buste.find(x => x.id !== id && +x.anno === y && +x.mese === m && (x.mensilita || 'ordinaria') === mn); if (dup && !confirm(`C'è già la busta di ${bpNome(dup)}: la sostituisco con questa?`)) return 'Scegli un altro mese';
+      if (dup) { if (dup.file) DB.del('files', dup.file.id); DB.del('buste', dup.id); }
+      DB.upd('buste', id, { mese: m, anno: y, mensilita: mn, ...(mn !== 'ordinaria' ? { agg: '', tfr: 0 } : {}) }); toast(`Spostata in ${bpNome({ ...d, mese: m, anno: y, mensilita: mn })}`); setTimeout(() => bpView(id), 300); } }); }
+function bpElimina(id) { const d = S.buste.find(x => x.id === id); if (!d) return; if (!confirm(`Eliminare la busta di ${bpNome(d)}?${d.file ? ' Si cancella anche il file allegato.' : ''} Non si può annullare.`)) return;
+  if (d.file) DB.del('files', d.file.id); DB.del('buste', id); closeSheet(); toast('Busta eliminata'); }
 async function bpReread(id) { const d = S.buste.find(x => x.id === id); if (!d || !d.file) { toast('Questa busta non ha il file'); return; } toast('Rileggo la busta…');
   try { const f0 = await DB.get('files', d.file.id); if (!f0) throw new Error('file non trovato'); const blob = await (await fetch(f0.data)).blob(), f = new File([blob], f0.type === 'application/pdf' ? 'b.pdf' : 'b.jpg', { type: f0.type });
     const r = await bpLeggiFile(f), o = {}; ['netto', 'lordo', 'trattenute', 'irpef', 'contributi', 'tfr'].forEach(k => { if (num(r[k])) o[k] = num(r[k]); }); if (r.voci && r.voci.length) o.voci = r.voci; if (r.saldi) o.saldi = r.saldi; if (r.agg) { o.agg = r.agg; o.aggEur = r.aggEur; } if (bpExtra(d)) o.tfr = 0;
     DB.upd('buste', id, o); toast(`Riletta: ${(r.voci || []).length} voci${o.netto ? ' · netto ' + eur(o.netto) : ''}`); setTimeout(() => bpView(id), 300);
   } catch (e) { toast('Non sono riuscito a rileggerla: ' + e.message); } }
 function bpAttach(id) { const fi = document.createElement('input'); fi.type = 'file'; fi.accept = 'application/pdf,.pdf,image/*';
-  fi.onchange = async () => { const f = fi.files[0]; if (!f) return; try { if (/pdf/i.test(f.type) && f.size > 740000) throw new Error('PDF oltre 740 KB'); const meta = await fileSalva(f); DB.upd('files', meta.id, { busta: id }); DB.upd('buste', id, { file: meta }); toast('File allegato'); setTimeout(() => bpView(id), 300); } catch (e) { toast(e.message); } }; fi.click(); }
+  fi.onchange = async () => { const f = fi.files[0]; if (!f) return; try { if (/pdf/i.test(f.type) && f.size > 740000) throw new Error('PDF oltre 740 KB'); const meta = await fileSalva(f), old = (S.buste.find(x => x.id === id) || {}).file; DB.upd('files', meta.id, { busta: id }); DB.upd('buste', id, { file: meta }); if (old && old.id && old.id !== meta.id) DB.del('files', old.id); toast(old ? 'File sostituito' : 'File allegato'); setTimeout(() => bpView(id), 300); } catch (e) { toast(e.message); } }; fi.click(); }
 function bpForm(id) { const d = S.buste.find(x => x.id === id); if (!d) return; const y0 = +today().slice(0, 4);
   openForm({ title: 'Modifica busta', fields: [
     ...bpCampiMese(+d.anno || y0),
@@ -1010,6 +1023,8 @@ document.addEventListener('click', e => { const t = e.target; let b;
   if ((b = t.closest('[data-bp]'))) { bpView(b.dataset.bp); return; }
   if ((b = t.closest('[data-bpedit]'))) { bpForm(b.dataset.bpedit); return; }
   if ((b = t.closest('[data-bpreread]'))) { bpReread(b.dataset.bpreread); return; }
+  if ((b = t.closest('[data-bpsposta]'))) { bpSposta(b.dataset.bpsposta); return; }
+  if ((b = t.closest('[data-bpdel]'))) { bpElimina(b.dataset.bpdel); return; }
   if ((b = t.closest('[data-bpattach]'))) { bpAttach(b.dataset.bpattach); return; }
   if ((b = t.closest('[data-file]'))) { fileApri(b.dataset.file); return; }
   if ((b = t.closest('[data-tfrset]'))) { if (b.dataset.tfrset === 'azienda') { cfgSet({ tfrDove: 'azienda', tfrDal: '', tfrAz: 0 }); toast('Il TFR resta in azienda'); } else { cfgSet({ tfrDove: 'fondo' }); tfrScelta(); } return; }
