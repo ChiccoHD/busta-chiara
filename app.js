@@ -1,7 +1,7 @@
 'use strict';
 /* Busta Chiara — turni, buste paga e controllo della busta sui turni (ASM Taormina).
    Ognuno entra con il proprio account: i dati stanno in Firestore sotto users/{uid}. */
-const VER = '1.15.1';
+const VER = '1.15.2';
 
 /* ============ utilità ============ */
 const $ = s => document.querySelector(s);
@@ -660,7 +660,7 @@ function pgCalc(ym) { const y = +ym.slice(0, 4), mo = +ym.slice(5, 7), n = new D
   for (let g = 1; g <= n; g++) { const ds = `${ym}-${pad(g)}`, x = turnoDi(ds); if (!x) continue; const rec = { ds, x, not: 0, str: 0, dom: false, fe: '' };
     const sp = x.tipo === 'turno' ? x.ore.map(r => { const [a, b] = r.split('–'); let s = hm(a), e = hm(b); if (e <= s) e += 1440; return [s, e]; }) : [];
     if (x.tipo === 'turno' && sp.length) { R.gg++; if (x.mr) { R.mr++; rec.mr = true; } if (parse(ds).getDay() === 0) { R.dom++; rec.dom = true; }
-      const fe = festivo(ds); if (fe) { R.fest++; rec.fe = fe; }
+      const fe = festivo(ds); if (fe && fe !== 'Pasqua') { R.fest++; rec.fe = fe; } // Pasqua è sempre domenica: in busta va solo come domenicale
       sp.forEach(([s, e]) => { rec.not += ovl(s, e) / 60; }); rec.str = x.str; R.str += rec.str; R.not += rec.not; }
     else if (x.tipo === 'riposo') { R.rip++; if (x.str) { rec.str = x.str; R.str += x.str; } } else if (x.tipo === 'ferie') R.fer++; else if (x.tipo === 'malattia') R.mal++; else if (x.tipo === 'permesso') { R.per++; const a = assenza(x); if (a) R[a]++; }
     R.giorni.push(rec); }
@@ -710,7 +710,7 @@ SCREENS.controllo = () => {
         <button class="li" data-pgnota="${ym}" style="width:100%;gap:8px;padding:9px 0 0;color:var(--ink2);font-size:13px"><i class="ti ti-pencil"></i><span class="sp" style="text-align:left">${st.note ? 'Modifica la nota' : 'Aggiungi una nota (con chi hai parlato, cosa ti hanno detto…)'}</span></button></div>` : '') +
     (!off ? `<button class="li" data-pgign="${ym}" style="width:100%;justify-content:center;gap:6px;margin:0 0 12px;color:var(--ink3);font-size:13px"><i class="ti ti-eye-off"></i>Non confrontare questo mese con la busta</button>` : '') +
     `</div><div>` + sezR('giorni', 'ti-list-details', 'Giorno per giorno', `<div class="card" style="padding:8px 10px">${det || '<p class="small">Nessun turno segnato in questo mese.</p>'}</div>`, true, `${R.giorni.length} giorni · mostra`) + `
-    <div class="card row" style="font-size:13.5px;align-items:flex-start"><i class="ti ti-info-circle" style="font-size:20px;color:var(--pri)"></i><span class="sp">Notturno dalle 22 alle 5 · festivi nazionali, 4 ottobre e San Pancrazio (9 luglio) · ogni turno conta nel giorno e nel mese in cui inizia · festivo e domenicale a giornata, notturno e straordinario a ore${c.dal ? ` · controllo da ${MESI[+c.dal.slice(5) - 1].toLowerCase()} ${c.dal.slice(0, 4)}` : ''}</span></div>
+    <div class="card row" style="font-size:13.5px;align-items:flex-start"><i class="ti ti-info-circle" style="font-size:20px;color:var(--pri)"></i><span class="sp">Notturno dalle 22 alle 5 · festivi nazionali, 4 ottobre e San Pancrazio (9 luglio); Pasqua conta solo come domenica · ogni turno conta nel giorno e nel mese in cui inizia · festivo e domenicale a giornata, notturno e straordinario a ore${c.dal ? ` · controllo da ${MESI[+c.dal.slice(5) - 1].toLowerCase()} ${c.dal.slice(0, 4)}` : ''}</span></div>
     <button class="btn ghost" data-a="pgDal"><i class="ti ti-calendar-event"></i>Controlla dal mese…</button>
     <p class="small" style="text-align:center;margin-top:8px">Lo straordinario lo segni nel giorno: Turni → tocca il giorno → Straordinario.</p></div></div>`;
 };
