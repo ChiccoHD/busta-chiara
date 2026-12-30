@@ -1,7 +1,7 @@
 'use strict';
 /* Busta Chiara — turni, buste paga e controllo della busta sui turni (ASM Taormina).
    Ognuno entra con il proprio account: i dati stanno in Firestore sotto users/{uid}. */
-const VER = '1.4.0';
+const VER = '1.5.0';
 
 /* ============ utilità ============ */
 const $ = s => document.querySelector(s);
@@ -62,7 +62,7 @@ const Cloud = {
 };
 let DB = Local;
 function startSubs() {
-  COLLS.forEach(c => DB.sub(c, list => { if (c === 'config') { S.config = {}; list.forEach(d => S.config[d.id] = d); } else S[c] = list; schedule(); }));
+  COLLS.forEach(c => DB.sub(c, list => { if (c === 'config') { S.config = {}; list.forEach(d => S.config[d.id] = d); guidaPrimaVolta(); } else S[c] = list; schedule(); }));
 }
 async function apiCall(path, body) {
   if (S.mode !== 'cloud' || !firebase.auth().currentUser) throw new Error('Serve la versione online (con l\'accesso)');
@@ -108,7 +108,7 @@ function tfCodice0(c) { // sigla → {tipo, ore, note}
 let rq = 0;
 function schedule() { if (!rq) rq = requestAnimationFrame(() => { rq = 0; render(); }); }
 const TABS = [['turni', 'Turni', 'ti-calendar-time'], ['buste', 'Buste paga', 'ti-file-dollar'], ['controllo', 'Controllo', 'ti-scale'], ['profilo', 'Profilo', 'ti-user-circle']];
-const hdr = (t, s, ic) => `<div class="hd"><div class="hic"><i class="ti ${ic}"></i></div><div class="sp"><h1>${t}</h1><p class="sub">${s}</p></div></div>`;
+const hdr = (t, s, ic) => `<div class="hd"><div class="hic"><i class="ti ${ic}"></i></div><div class="sp"><h1>${t}</h1><p class="sub">${s}</p></div><button class="ib" data-guida="${GUIDA_TAB[S.ui.tab] || 0}" aria-label="Come funziona" title="Come funziona" style="background:var(--pri-l);color:var(--pri-d)"><i class="ti ti-help"></i></button></div>`;
 function render() {
   if (!S.ready) return;
   const tab = S.ui.tab, ap = apertiCount(), tc = tmDaChiudere().length;
@@ -640,6 +640,7 @@ function pgDal() { const y0 = +today().slice(0, 4);
 SCREENS.profilo = () => { const c = cfg(), u = S.user, L = Object.entries(c.legenda);
   return `<div class="narrow">` + hdr('Profilo', 'Account, sigle e backup', 'ti-user-circle') +
     `<div class="card row">${u && u.photoURL ? `<img src="${esc(u.photoURL)}" alt="" style="width:46px;height:46px;border-radius:50%">` : `<span class="hic" style="width:46px;height:46px;border-radius:50%;box-shadow:none"><i class="ti ti-user"></i></span>`}<span class="sp"><b>${esc(u ? u.displayName || u.email : 'Modalità prova')}</b><span class="small" style="display:block">${u ? esc(u.email || '') + ' · dati sincronizzati sul cloud' : 'I dati restano solo su questo dispositivo'}</span></span></div>
+    <button class="card row" data-guida="0" style="width:100%;text-align:left;gap:12px;background:linear-gradient(135deg,#6366F1,#4338CA);color:#fff"><i class="ti ti-book-2" style="font-size:28px"></i><span class="sp"><b style="font-size:16px">Come funziona l'app</b><span style="display:block;font-size:13px;opacity:.9">La guida passo passo: turni, buste, controllo</span></span><i class="ti ti-chevron-right"></i></button>
     <div class="sec"><i class="ti ti-table"></i>Foglio dei turni</div><div class="card"><button class="li" data-a="nomeForm" style="width:100%;text-align:left"><i class="ti ti-id-badge-2" style="font-size:22px;color:var(--pri)"></i><span class="sp"><b>Come sei scritto nel foglio</b><span class="small" style="display:block">${esc(c.nomeFoglio || 'non impostato')}</span></span><i class="ti ti-pencil" style="color:var(--ink3)"></i></button>
       <div class="li" style="display:block"><b>Le tue sigle</b><p class="small" style="margin:2px 0 8px">Quelle del foglio le conosco già (1P/L, 2P/L, 3P/L, 1a/al, 9a/al, R, RA, F, C, MRC, 104, CP, CS…). Qui aggiungi quelle nuove o con un orario diverso (funivia, estate…).</p><div class="row" style="gap:6px;flex-wrap:wrap">${L.map(([k, v]) => `<button class="pl" data-sig="${esc(k)}" style="background:var(--pri-l);color:var(--pri-d);font-size:13px;padding:6px 11px">${esc(k)} <span style="font-weight:600">${esc(v.ore || TT[v.tipo || 'riposo'][0])}</span></button>`).join('')}<button class="pl" data-sig="" style="background:#fff;border:1.5px dashed var(--line2);font-size:13px;padding:6px 11px"><i class="ti ti-plus"></i> Sigla</button></div></div></div>
     <div class="sec"><i class="ti ti-shield-lock"></i>Backup</div><div class="card"><p class="small" style="margin:0 0 10px">${S.mode === 'cloud' ? 'I dati sono già salvati sul cloud e li ritrovi entrando con lo stesso account. Il backup con codice serve in più: per tenere una copia sicura o per spostare tutto su un altro account.' : 'Nella modalità prova i dati stanno solo su questo dispositivo: scarica un file di backup ogni tanto.'}</p>
@@ -708,6 +709,50 @@ function casaImportGo(per) { const o = S.ui.casa; if (!o) return; let nT = 0, nB
   const tmC = ((cc.turniMesi || {})[per]) || {}, mz = {}; Object.entries(tmC).forEach(([k, v]) => { if (v && v.ok) mz[k] = { ok: v.ok }; }); if (Object.keys(mz).length) { const { id, ...cur } = S.config.mesi || {}; DB.set('config', 'mesi', { ...mz, ...cur }); }
   S.ui.casa = null; closeSheet(); render(); toast(`Importati ${nT} giorni di turni e ${nB} buste`); }
 
+
+/* ============ guida: come funziona l'app ============ */
+const GUIDA_TAB = { turni: 2, buste: 5, controllo: 6, profilo: 7 };
+const GUIDA = [
+  ['ti-hand-love-you', 'Benvenuto in Busta Chiara', `<p>Quest'app ti aiuta a controllare che la <b>busta paga</b> sia giusta, confrontandola con i <b>turni</b> che hai fatto davvero.</p>
+    <p>Conta da sola giorni lavorati, riposi, domeniche, festivi, ore di notturno, straordinario, mancati riposi, 104 e congedi, e li confronta voce per voce con la busta.</p>
+    <p>Ognuno entra con il <b>suo account</b>: i tuoi turni e le tue buste li vedi solo tu.</p>`],
+  ['ti-id-badge-2', 'Primo passo: il tuo nome', `<p>Vai in <b>Profilo</b> e tocca <b>Come sei scritto nel foglio</b>.</p>
+    <p>Scrivi il cognome come compare nella colonna dei nomi del foglio "Turni Personale Cassa e Park" (es. <b>DI MARIA</b>, <b>LE CAUSE</b>).</p>`],
+  ['ti-camera', 'I turni dalla foto del foglio', `<ol><li>In <b>Turni</b> tocca <b>Leggi i turni dalla foto del foglio</b> e scatta una foto o scegli l'immagine.</li>
+    <li>Controlla il <b>mese del foglio</b> in alto.</li>
+    <li><b>Tocca il tuo nome</b> sul foglio: la riga dei giorni la trova da sola.</li>
+    <li>In <b>"È la tua riga?"</b> vedi ogni casella ritagliata e, in viola, il turno che avevi già: se combaciano tocca <b>Sì, leggi</b>.</li>
+    <li>Ti mostra solo i <b>giorni che cambiano</b>: controllali e tocca <b>Aggiorna</b>.</li></ol>
+    <p>Il foglio resta allegato al mese: con <b>Rileggi il foglio allegato</b> lo rileggi senza ricaricarlo. Se un giorno non si legge, te lo dice: lo segni a mano.</p>`],
+  ['ti-pencil', 'Segnare un giorno a mano', `<p>Tocca un giorno del calendario e scegli cosa è stato:</p>
+    <ul><li><b>Turno</b>: con l'orario (o tocca una sigla veloce: 1P, 2L, 1a…).</li><li><b>Mancato riposo</b>: era il tuo riposo ma hai lavorato.</li><li><b>Riposo</b>, <b>Ferie</b>, <b>Malattia</b>.</li><li><b>Permesso</b>: per la 104 tocca la sigla <b>104</b>, per i congedi <b>CP</b> (parentale) o <b>CS</b> (straordinario).</li></ul>
+    <p>Lo <b>straordinario</b> lo scrivi in ore e minuti, per esempio <b>2:53</b>, anche nei giorni di riposo.</p>
+    <p>Con <b>Che turno avevo?</b> scegli una data e vedi turno, festivo, notturno e straordinario di quel giorno.</p>`],
+  ['ti-lock', 'Fine mese: chiudi i turni', `<p>Dall'ultimo giorno del mese compare la domanda <b>"I turni sono giusti?"</b>.</p>
+    <p>Controllali con il foglio e tocca <b>Sì, chiudi il mese</b>: da quel momento il mese è <b>bloccato</b> e non si modifica per sbaglio. Se serve, lo puoi <b>riaprire</b>.</p>
+    <p>I mesi chiusi hanno la loro <b>scheda</b>: foglio originale, turni della tua riga, conteggio e busta paga con il confronto.</p>`],
+  ['ti-file-dollar', 'Le buste paga', `<ol><li>In <b>Buste paga</b> tocca <b>Carica buste paga</b> e scegli il PDF (fino a 740 KB) o la foto. Puoi sceglierne anche più di una.</li>
+    <li>Per ogni busta <b>conferma il mese e l'anno</b>: se li ha letti sono già selezionati, altrimenti sceglili tu.</li></ol>
+    <p>Legge da sola netto, lordo, trattenute e tutte le voci. Le trovi divise per <b>anno</b> e <b>mese</b>, con il riepilogo dei guadagni e il grafico.</p>
+    <p><b>TFR</b>: scegli se va nel fondo pensione (e spunta i mesi versati) o resta in azienda. La 13ª e la 14ª non hanno un TFR loro.</p>`],
+  ['ti-scale', 'Il controllo della busta', `<p>In <b>Controllo</b> scegli il mese: per ogni voce vedi quanto risulta <b>dai turni</b> e quanto c'è <b>in busta</b>, con il conto quantità × tariffa della busta.</p>
+    <ul><li><b style="color:var(--green-d)">Verde</b>: torna.</li><li><b style="color:var(--red-d)">Rosso</b>: c'è una differenza, con quanto ti manca o hai in più.</li></ul>
+    <p>Per i mesi con differenze segna se è <b>da far presente</b>, <b>fatto presente</b> all'ufficio paghe o <b>sistemato</b>, con una nota. Il riepilogo in alto ti dice quanti mesi sono ancora aperti.</p>
+    <p>Regole: notturno dalle 22 alle 5 · festivi nazionali, 4 ottobre e San Pancrazio (9 luglio) · ogni turno conta nel giorno e nel mese in cui inizia.</p>`],
+  ['ti-shield-lock', 'Backup e installazione', `<p>I dati sono salvati sul <b>cloud</b>: li ritrovi su ogni telefono o computer entrando con lo stesso account.</p>
+    <p>In <b>Profilo</b> puoi creare un <b>backup con codice</b> (scrivi il codice da qualche parte) o scaricarlo su file.</p>
+    <p><b>Installala sul telefono</b>: Android › menu ⋮ › <b>Installa app</b> · iPhone › Condividi › <b>Aggiungi alla schermata Home</b>.</p>
+    <p>Puoi riaprire questa guida quando vuoi con il tasto <b>?</b> in alto o da Profilo.</p>`]
+];
+function guida(i) { i = Math.max(0, Math.min(GUIDA.length - 1, +i || 0)); const [ic, t, html] = GUIDA[i], last = i === GUIDA.length - 1;
+  sheet(`<div class="row" style="margin-bottom:12px"><span class="small sp" style="font-weight:800">Guida · ${i + 1} di ${GUIDA.length}</span><button class="ib" data-a="sheetClose" aria-label="Chiudi"><i class="ti ti-x"></i></button></div>
+    <div style="text-align:center;margin-bottom:10px"><span class="hic" style="width:64px;height:64px;border-radius:22px;margin:0 auto;display:inline-flex"><i class="ti ${ic}" style="font-size:34px"></i></span><h2 style="margin-top:10px">${t}</h2></div>
+    <div class="card guida" style="font-size:15px">${html}</div>
+    <div class="row" style="justify-content:center;gap:6px;margin:4px 0 14px">${GUIDA.map((_, k) => `<button data-guida="${k}" aria-label="Pagina ${k + 1}" style="width:${k === i ? 22 : 9}px;height:9px;border-radius:9px;background:${k === i ? 'var(--pri)' : 'var(--line2)'}"></button>`).join('')}</div>
+    <div class="gr2">${i ? `<button class="btn ghost" data-guida="${i - 1}" style="margin:0"><i class="ti ti-arrow-left"></i>Indietro</button>` : '<span></span>'}${last ? `<button class="btn" data-a="sheetClose" style="margin:0"><i class="ti ti-check"></i>Ho capito</button>` : `<button class="btn" data-guida="${i + 1}" style="margin:0">Avanti<i class="ti ti-arrow-right"></i></button>`}</div>`); }
+let guidaFatta = false;
+function guidaPrimaVolta() { if (guidaFatta || !S.ready) return; guidaFatta = true; if (cfg().guida) return; setTimeout(() => { if (!$('#sheet').classList.contains('on')) { guida(0); DB.upd('config', 'impost', { guida: 1 }); } }, 600); }
+
 /* ============ sheet e moduli ============ */
 let sheetCtx = null;
 function sheet(html) { $('#sheetIn').innerHTML = html; $('#sheet').classList.add('on'); document.body.style.overflow = 'hidden'; }
@@ -731,6 +776,7 @@ function formSave() { const o = sheetCtx; if (!o) return; const v = formRead(); 
 /* ============ eventi ============ */
 document.addEventListener('click', e => { const t = e.target; let b;
   if ((b = t.closest('#sheet [data-seg] button'))) { const k = b.parentElement.dataset.seg; sheetCtx.cur[k] = b.dataset.v; b.parentElement.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); formVis(); return; }
+  if ((b = t.closest('[data-guida]'))) { guida(b.dataset.guida); return; }
   if ((b = t.closest('[data-ovclose]'))) { b.closest('.ovl').remove(); return; }
   if ((b = t.closest('[data-tab]'))) { S.ui.tab = b.dataset.tab; render.keep = false; render(); window.scrollTo(0, 0); return; }
   if ((b = t.closest('[data-tmese]'))) { S.ui.tMese = b.dataset.tmese; render(); return; }
