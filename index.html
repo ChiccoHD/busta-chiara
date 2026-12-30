@@ -128,6 +128,8 @@ h1{font-size:25px;font-weight:900;margin:0;line-height:1.15}
 .ovl .ib{background:rgba(255,255,255,.15);color:#fff}
 @media (min-width:900px){ #sheet{align-items:center} #sheet .in{border-radius:26px;max-height:88vh;max-width:640px} }
 .nav .brand,.tco{display:none}
+/* tablet: pagina più larga, sempre con la barra in basso */
+@media (min-width:700px) and (max-width:999px){ #app{max-width:780px;padding-left:24px;padding-right:24px} .kpis{grid-template-columns:repeat(6,minmax(0,1fr))} #sheet .in{max-width:700px} .tcd{min-height:70px} .tco{display:block;font-size:10.5px;font-weight:700;color:var(--ink3);white-space:nowrap;overflow:hidden} }
 /* computer: menu laterale, pagine larghe su due colonne, calendario grande */
 @media (min-width:1000px){
   body{padding-left:248px}
@@ -142,9 +144,7 @@ h1{font-size:25px;font-weight:900;margin:0;line-height:1.15}
   #app{max-width:1200px;padding:30px 40px 48px}
   .hd{margin:0 0 22px}
   h1{font-size:30px}
-  .split{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:24px;align-items:start}
-  .split .mt0{margin-top:2px}
-  .oggi2{max-width:calc((100% - 24px) * 1.45 / 2.45)}
+  #app{max-width:880px} .kpis{grid-template-columns:repeat(6,minmax(0,1fr))}
   .tcal{gap:6px}
   .tcd{min-height:92px;padding:8px 4px;gap:4px;transition:box-shadow .15s}
   .tcd b{font-size:15px}
@@ -155,6 +155,8 @@ h1{font-size:25px;font-weight:900;margin:0;line-height:1.15}
   #toast{bottom:30px;margin-left:124px}
   .card{padding:15px 18px}
 }
+/* schermi larghi (portatile grande, computer): pagine su due colonne */
+@media (min-width:1200px){ #app{max-width:1200px} .split{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:24px;align-items:start} .split .mt0{margin-top:2px} .oggi2{max-width:calc((100% - 24px) * 1.45 / 2.45)} .split .kpis{grid-template-columns:repeat(3,minmax(0,1fr))} }
 @media (hover:hover){ .tcd:hover{box-shadow:inset 0 0 0 2px var(--line2)} .tcd.oggi:hover{box-shadow:inset 0 0 0 2px var(--pri)} .btn:hover{filter:brightness(1.06)} .ch button:hover,.sg button:hover{color:var(--pri-d)} }
 </style>
 </head>
