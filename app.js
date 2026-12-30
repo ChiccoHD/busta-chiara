@@ -1,7 +1,7 @@
 'use strict';
 /* Busta Chiara — turni, buste paga e controllo della busta sui turni (ASM Taormina).
    Ognuno entra con il proprio account: i dati stanno in Firestore sotto users/{uid}. */
-const VER = '1.12.1';
+const VER = '1.12.2';
 
 /* ============ utilità ============ */
 const $ = s => document.querySelector(s);
@@ -154,10 +154,11 @@ function avvisi() { const t = today(), cur = t.slice(0, 7), A = [];
   [ymAdd(cur, -2), ymAdd(cur, -1)].forEach(ym => { if (t > tmFine(ym) && !preAssM(ym) && tmHa(ym) && !bpMese(ym) && !pgOff(ym)) A.push({ ym, o: 1, ic: 'ti-mail-dollar', c: 'amber', t: `È arrivata la busta di ${tmNome(ym)}?`, s: 'Caricala per controllarla con i turni', up: ym }); });
   [...new Set(S.turni.map(x => (x.data || '').slice(0, 7)))].filter(ym => /^\d{4}-\d{2}$/.test(ym) && ym >= ymAdd(cur, -12) && t >= tmFine(ym) && !tmDoc(ym).ok).sort().reverse().forEach(ym => { const D = bpMese(ym) && !pgOff(ym) ? pgDiff(ym) : null, ok = D && !D.K.length, M = tmMancano(ym).length;
     A.push({ ym, o: 2, ic: ok ? 'ti-circle-check' : 'ti-lock-open', c: ok ? 'green' : 'pri', t: `Chiudi il mese di ${tmNome(ym)}`, s: M ? `mancano ${M} ${M === 1 ? 'giorno' : 'giorni'} nei turni` : ok ? 'la busta torna con i turni: puoi chiuderlo' : 'controlla i turni e chiudilo, poi restano bloccati', go: ym }); });
+  if (cfg().setup && !cfg().assunto) A.push({ ym: '', o: 3, ic: 'ti-briefcase', c: 'pri', t: 'Inserisci la data di assunzione', s: 'Così prima di quella data il calendario resta spento', a: 'assForm' });
   return A.sort((a, b) => a.o - b.o || (a.ym < b.ym ? 1 : -1)); }
 function tmHome() { const A = avvisi(); if (!A.length) return '';
   return `<div class="card" style="padding:12px 14px"><div class="row" style="gap:8px;margin-bottom:4px"><i class="ti ti-bell-ringing" style="font-size:20px;color:var(--pri)"></i><b class="sp">${A.length === 1 ? 'Una cosa da fare' : `${A.length} cose da fare`}</b></div>
-    ${A.map(a => `<button class="row" ${a.up ? `data-bpup="${a.up}"` : `data-avgo="${a.go}"`} style="width:100%;text-align:left;gap:10px;padding:10px;margin-top:6px;border-radius:14px;background:var(--${a.c}-l);color:var(--${a.c}-d)"><i class="ti ${a.ic}" style="font-size:24px"></i><span class="sp"><b style="font-size:14.5px">${a.t}</b><span class="small" style="display:block;color:inherit">${a.s}</span></span><i class="ti ${a.up ? 'ti-upload' : 'ti-chevron-right'}"></i></button>`).join('')}</div>`; }
+    ${A.map(a => `<button class="row" ${a.a ? `data-a="${a.a}"` : a.up ? `data-bpup="${a.up}"` : `data-avgo="${a.go}"`} style="width:100%;text-align:left;gap:10px;padding:10px;margin-top:6px;border-radius:14px;background:var(--${a.c}-l);color:var(--${a.c}-d)"><i class="ti ${a.ic}" style="font-size:24px"></i><span class="sp"><b style="font-size:14.5px">${a.t}</b><span class="small" style="display:block;color:inherit">${a.s}</span></span><i class="ti ${a.up ? 'ti-upload' : 'ti-chevron-right'}"></i></button>`).join('')}</div>`; }
 function tmCard(ym) { const D = tmDoc(ym), F = D.foglio && D.foglio.id ? D.foglio : null, fin = today() >= tmFine(ym); if (!tmHa(ym) && !F) return '';
   return `<div class="card"><div class="row" style="gap:10px;margin-bottom:4px"><span class="ib" style="background:var(--${D.ok ? 'green' : 'pri'}-l);color:var(--${D.ok ? 'green' : 'pri'}-d)"><i class="ti ${D.ok ? 'ti-lock' : 'ti-lock-open'}"></i></span><span class="sp"><b>${D.ok ? 'Mese chiuso' : fin ? 'Mese da chiudere' : 'Mese in corso'}</b><span class="small" style="display:block">${D.ok ? `Confermato il ${fdate(D.ok)}: i turni non si modificano` : fin ? 'Controlla i turni e confermali: poi restano bloccati' : `Potrai chiuderlo dal ${fdate(tmFine(ym))}`}</span></span></div>
     ${D.ok ? `<button class="li" data-tmscheda="${ym}" style="width:100%;text-align:left;gap:10px;color:var(--pri-d)"><i class="ti ti-folder" style="font-size:20px"></i><b class="sp">Scheda del mese</b><i class="ti ti-chevron-right"></i></button>` : ''}
@@ -509,15 +510,15 @@ function tfrInfo() { const c = cfg(), dove = c.tfrDove || '', T = S.buste.filter
   return { dove, dal, az, fo, azTot, man: dove === 'fondo' && !!num(c.tfrAz), fondo: d => dove === 'fondo' && fo.includes(d) }; }
 function tfrScelta(primo) { const c = cfg(), t = today(), y0 = +t.slice(0, 4), dal = c.tfrDal || '';
   openForm({ title: primo ? 'Due cose per iniziare' : 'Dove va il tuo TFR?', saveLabel: 'Salva',
-    fields: [...(primo ? [{ k: 'assunto', l: 'Quando sei stato assunto?', type: 'date' }, { k: 'ha', type: 'note', l: 'Prima di questa data il calendario resta spento e non ti chiedo le buste. Puoi cambiarla in Profilo.' }] : []),{ k: 'dove', l: 'Il TFR', type: 'seg', opts: [['azienda', 'Resta in azienda'], ['fondo', 'Va in un fondo pensione']] },
+    fields: [...(primo ? [{ k: 'qa', l: 'Quando sei stato assunto?', type: 'seg', opts: [['ora', 'La scrivo ora'], ['dopo', 'La inserisco dopo']] }, { k: 'assunto', l: 'Data di assunzione', type: 'date', show: v => v.qa !== 'dopo' }, { k: 'ha', type: 'note', l: 'Prima di questa data il calendario resta spento e non ti chiedo le buste.', show: v => v.qa !== 'dopo' }, { k: 'hb', type: 'note', l: 'Nessun problema: la trovi in Profilo › Data di assunzione e te la ricordo tra le cose da fare.', show: v => v.qa === 'dopo' }] : []),{ k: 'dove', l: 'Il TFR', type: 'seg', opts: [['azienda', 'Resta in azienda'], ['fondo', 'Va in un fondo pensione']] },
       { k: 'h1', type: 'note', l: 'L\'app somma il TFR di ogni busta: è quello che hai accumulato in azienda.', show: v => v.dove === 'azienda' },
       { k: 'prima', l: 'Prima stava in azienda?', type: 'seg', opts: [['no', 'No, sempre nel fondo'], ['si', 'Sì, poi l\'ho spostato']], show: v => v.dove === 'fondo' },
       { k: 'dm', l: 'Va nel fondo dal mese', type: 'select', opts: MESI.map((m, i) => [String(i + 1), m]), show: v => v.dove === 'fondo' && v.prima === 'si' },
       { k: 'dy', l: 'dell\'anno', type: 'select', opts: Array.from({ length: 12 }, (_, i) => [String(y0 - i), String(y0 - i)]), show: v => v.dove === 'fondo' && v.prima === 'si' },
       { k: 'az', l: 'TFR rimasto in azienda (€, facoltativo)', type: 'number', ph: 'es. 250', show: v => v.dove === 'fondo' && v.prima === 'si' },
       { k: 'h2', type: 'note', l: 'Se non lo scrivi, l\'app somma il TFR delle buste caricate prima di quel mese. Quella cifra resta ferma in azienda; dalle buste successive potrai segnare il TFR come versato nel fondo.', show: v => v.dove === 'fondo' && v.prima === 'si' }],
-    val: { assunto: c.assunto || '', dove: c.tfrDove || '', prima: dal ? 'si' : 'no', dm: String(dal ? +dal.slice(5) : +t.slice(5, 7)), dy: String(dal ? +dal.slice(0, 4) : y0), az: num(c.tfrAz) ? f2(c.tfrAz).replace(/\./g, '') : '' },
-    onSave: v => { if (!v.dove) return 'Scegli dove va il TFR'; if (primo) { if (v.assunto && v.assunto > today()) return 'La data di assunzione non può essere nel futuro'; cfgSet({ assunto: v.assunto || '', setup: 1 }); }
+    val: { qa: 'ora', assunto: c.assunto || '', dove: c.tfrDove || '', prima: dal ? 'si' : 'no', dm: String(dal ? +dal.slice(5) : +t.slice(5, 7)), dy: String(dal ? +dal.slice(0, 4) : y0), az: num(c.tfrAz) ? f2(c.tfrAz).replace(/\./g, '') : '' },
+    onSave: v => { if (!v.dove) return 'Scegli dove va il TFR'; if (primo) { if (v.qa === 'dopo') cfgSet({ setup: 1 }); else { if (!v.assunto) return 'Scrivi la data di assunzione oppure scegli «La inserisco dopo»'; if (v.assunto > today()) return 'La data di assunzione non può essere nel futuro'; cfgSet({ assunto: v.assunto, setup: 1 }); } }
       if (v.dove === 'azienda') cfgSet({ tfrDove: 'azienda', tfrDal: '', tfrAz: 0 });
       else if (v.prima === 'si') cfgSet({ tfrDove: 'fondo', tfrDal: `${v.dy}-${pad(+v.dm)}`, tfrAz: num(v.az) || 0 });
       else cfgSet({ tfrDove: 'fondo', tfrDal: '', tfrAz: 0 });
