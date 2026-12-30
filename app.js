@@ -1,7 +1,7 @@
 'use strict';
 /* Busta Chiara — turni, buste paga e controllo della busta sui turni (ASM Taormina).
    Ognuno entra con il proprio account: i dati stanno in Firestore sotto users/{uid}. */
-const VER = '1.15.2';
+const VER = '1.16.0';
 
 /* ============ utilità ============ */
 const $ = s => document.querySelector(s);
@@ -82,11 +82,11 @@ function pasqua(y) { const a = y % 19, b = Math.floor(y / 100), c = y % 100, d =
 const FEST = { '01-01': 'Capodanno', '01-06': 'Epifania', '04-25': 'Liberazione', '05-01': 'Festa del lavoro', '06-02': 'Festa della Repubblica', '07-09': 'San Pancrazio (patrono)', '08-15': 'Ferragosto', '11-01': 'Ognissanti', '12-08': 'Immacolata', '12-25': 'Natale', '12-26': 'Santo Stefano' };
 function festivo(ds) { const y = +ds.slice(0, 4), md = ds.slice(5); if (FEST[md]) return FEST[md]; if (md === '10-04' && y >= 2026) return 'San Francesco'; const pq = pasqua(y); if (ds === pq) return 'Pasqua'; if (ds === addDays(pq, 1)) return 'Pasquetta'; return ''; }
 const parseRanges = t0 => String(t0 || '').split(/[,;]/).map(x => x.trim().replace(/\./g, ':')).map(x => x.match(/^(\d{1,2})(?::(\d{2}))?\s*[-–]\s*(\d{1,2})(?::(\d{2}))?$/)).filter(Boolean).map(r => `${pad(+r[1])}:${r[2] || '00'}–${pad(+r[3])}:${r[4] || '00'}`);
-const TT = { turno: ['Turno', 'ti-briefcase', 'pri'], riposo: ['Riposo', 'ti-home', 'green'], ferie: ['Ferie', 'ti-beach', 'teal'], malattia: ['Malattia', 'ti-first-aid-kit', 'red'], permesso: ['Permesso', 'ti-clock-pause', 'pink'] };
+const TT = { turno: ['Turno', 'ti-briefcase', 'pri'], riposo: ['Riposo', 'ti-home', 'green'], ferie: ['Ferie', 'ti-beach', 'teal'], malattia: ['Malattia', 'ti-first-aid-kit', 'red'], permesso: ['Permesso', 'ti-clock-pause', 'pink'], fuori: ['Non in servizio', 'ti-player-pause', 'grigio'] }; // fuori: contratto fermo (es. part-time verticale), non conta e non manca
 const turnoRec = ds => S.turni.find(x => x.data === ds) || null;
 function turnoDi(ds) { const r = turnoRec(ds); if (!r) return null; const tipo = r.tipo || 'turno'; return { tipo, ore: parseRanges(r.ore), note: r.note || '', sigla: r.sigla || '', mr: tipo === 'turno' && !!r.mr, str: tipo === 'turno' || tipo === 'riposo' ? strOre(r.str) || 0 : 0, id: r.id }; }
 const fascia = x => { const h = +((x.ore[0] || '').slice(0, 2)); return isNaN(h) || !x.ore.length ? ['var(--pri-l)', 'var(--pri-d)'] : h < 11 ? ['var(--amber-l)', 'var(--amber-d)'] : h < 17 ? ['var(--blue-l)', 'var(--blue-d)'] : ['var(--purple-l)', 'var(--purple-d)']; };
-const tCol = x => x.tipo === 'turno' ? fascia(x) : [`var(--${TT[x.tipo][2]}-l)`, `var(--${TT[x.tipo][2]}-d)`];
+const tCol = x => x.tipo === 'turno' ? fascia(x) : x.tipo === 'fuori' ? ['var(--line)', 'var(--ink3)'] : [`var(--${TT[x.tipo][2]}-l)`, `var(--${TT[x.tipo][2]}-d)`];
 const turnoTxt = x => !x ? '' : x.tipo === 'turno' ? (x.mr ? 'Mancato riposo · ' : '') + (x.ore.join(' · ') || 'Turno (orario da scegliere)') : TT[x.tipo][0] + (x.note ? ' · ' + x.note : '');
 /* sigle del foglio "Turni Personale Cassa e Park" */
 const TF_LEG = { '1p': '07:00-13:30', '1l': '07:00-13:30', '2p': '13:00-19:30', '2l': '13:00-19:30', '3p': '19:00-01:30', '3l': '19:00-01:30', '1a': '07:30-14:00', '1al': '07:30-14:00', '2a': '13:30-20:00', '2al': '13:30-20:00', '3a': '19:00-01:30', '3al': '19:00-01:30', '09a': '09:00-15:30', '9a': '09:00-15:30', '09al': '09:00-15:30', '9al': '09:00-15:30', '15.3a': '15:30-22:00', '15.3al': '15:30-22:00', fv1: '07:45-14:15', fv2: '14:00-20:30', fm1: '07:45-14:15', fm2: '14:00-20:30', '1': '07:30-14:00', '2': '14:00-20:30', '3': '18:30-01:00', '1point': '07:30-14:00', '2point': '13:30-20:00', '10point': '10:00-16:30' };
@@ -145,6 +145,7 @@ const tmNome = ym => `${MESI[+ym.slice(5) - 1].toLowerCase()} ${ym.slice(0, 4)}`
 const tmNomeU = ym => tmNome(ym)[0].toUpperCase() + tmNome(ym).slice(1);
 const tmFine = ym => { const [y, mo] = ym.split('-').map(Number); return `${ym}-${pad(new Date(y, mo, 0).getDate())}`; };
 const tmHa = ym => S.turni.some(x => (x.data || '').startsWith(ym));
+const tmFuori = ym => { const n = +tmFine(ym).slice(8); for (let g = 1; g <= n; g++) { const r = turnoRec(`${ym}-${pad(g)}`); if (!r || r.tipo !== 'fuori') return false; } return true; };
 const tmMancano = ym => { const n = +tmFine(ym).slice(8), L = []; for (let g = 1; g <= n; g++) if (!turnoRec(`${ym}-${pad(g)}`) && !preAss(`${ym}-${pad(g)}`)) L.push(g); return L; };
 const tmDaChiudere = (t = today()) => { // il mese appena finito (dall'ultimo giorno in poi), finché non lo confermi
   const c = t.slice(0, 7), p = ymAdd(c, -1), M = t === tmFine(c) ? [p, c] : [p]; return M.filter(ym => tmHa(ym) && !tmDoc(ym).ok && (tmDoc(ym).dopo || '') <= t); };
@@ -230,7 +231,7 @@ SCREENS.turni = () => {
   let gl = 0, rip = 0, ore = 0;
   for (let g = 1; g <= dim; g++) { const ds = `${mk}-${pad(g)}`, x = turnoDi(ds), fe = festivo(ds), dom = parse(ds).getDay() === 0, c = x ? tCol(x) : null;
     if (x && x.tipo === 'turno') { gl++; x.ore.forEach(r => { const [a, b] = r.split('–').map(hm); ore += b > a ? b - a : b + 1440 - a; }); } else if (x && x.tipo === 'riposo') rip++;
-    const lab = !x ? '' : x.tipo === 'turno' ? (x.sigla || (x.ore[0] || '?').slice(0, 5).replace(/:00$/, '')) : x.sigla || { riposo: 'R', ferie: 'F', malattia: 'M', permesso: 'P' }[x.tipo];
+    const lab = !x ? '' : x.tipo === 'turno' ? (x.sigla || (x.ore[0] || '?').slice(0, 5).replace(/:00$/, '')) : x.sigla || { riposo: 'R', ferie: 'F', malattia: 'M', permesso: 'P', fuori: '—' }[x.tipo];
     if (preAss(ds) && !x) { cells += `<span class="tcd" style="opacity:.35;background:repeating-linear-gradient(135deg,var(--bg),var(--bg) 6px,var(--line) 6px,var(--line) 7px)"><b>${g}</b></span>`; continue; }
     cells += `<button class="tcd${ds === t ? ' oggi' : ''}" data-tday="${ds}"><b style="${fe || dom ? 'color:var(--red)' : ''}">${g}</b>${x ? `<span class="tcp" style="background:${c[0]};color:${c[1]}">${esc(lab)}</span>` : ''}${x && x.tipo === 'turno' && x.ore[0] ? `<span class="tco">${x.ore[0].replace('–', '-')}</span>` : ''}${x && x.mr ? `<span class="tcp" style="background:var(--red);color:#fff;font-size:10.5px">MR</span>` : ''}${x && x.str ? `<span class="tcp" style="background:var(--amber);color:#fff;font-size:10.5px">+${strHM(x.str)}</span>` : ''}</button>`; }
   const R = pgCalc(mk), arch = tmChiusi().filter(k => k !== mk).slice(0, 12);
@@ -314,7 +315,7 @@ function tfCols1(col) { const T = S.ui.tfImg, dim = tfDim();
     if (best.length - 1 < dim) return null; return best.slice(0, dim + 1).map((v, k, arr) => k < dim ? [(v + 1) / A.sc / T.w, (arr[k + 1] - 1) / A.sc / T.w] : null).filter(Boolean);
   } catch (e) { return null; } }
 /* sigla (o ora d'inizio) già salvata per un giorno: serve a riconoscere a colpo d'occhio se la riga scelta è la propria */
-function tfSalvato(ds) { const o = turnoRec(ds); if (!o) return ''; return o.sigla || ((o.tipo || 'turno') !== 'turno' ? /aggiuntivo/i.test(o.note || '') ? 'RA' : /104/.test(o.note || '') ? '104' : { riposo: 'R', ferie: 'F', malattia: 'M', permesso: 'P' }[o.tipo] || '' : (parseRanges(o.ore)[0] || '').split('–')[0]); }
+function tfSalvato(ds) { const o = turnoRec(ds); if (!o) return ''; return o.sigla || ((o.tipo || 'turno') !== 'turno' ? /aggiuntivo/i.test(o.note || '') ? 'RA' : /104/.test(o.note || '') ? '104' : { riposo: 'R', ferie: 'F', malattia: 'M', permesso: 'P', fuori: '—' }[o.tipo] || '' : (parseRanges(o.ore)[0] || '').split('–')[0]); }
 function tfNomeRiga(cols) { // ritaglio della colonna dei nomi, alla riga toccata
   const T = S.ui.tfImg, bh = T.h * T.band * 1.15, sy = Math.max(0, Math.min(T.h - bh, T.yR * T.h - bh / 2)), st = (cols[1][0] - cols[0][0]) * T.w, x1 = Math.max(4, cols[0][0] * T.w - 1), x0 = Math.max(0, x1 - st * 4.5), c = document.createElement('canvas'), k = 56 / bh; c.width = Math.max(1, Math.round((x1 - x0) * k)); c.height = 56; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(T.im, x0, sy, x1 - x0, bh, 0, 0, c.width, 56); return c; }
 function tfMosaic(cols, prev, idx) { const T = S.ui.tfImg, I = idx || cols.map((_, i) => i), n = I.length, nc = 7, tw = 150, lh = 30, sv = prev ? I.map(i => tfSalvato(`${T.mese}-${pad(i + 1)}`)) : [], fh = sv.some(Boolean) ? 38 : 0, hh = prev ? 46 : 0, ch = 64 + hh + fh, gap = 8, rows = Math.ceil(n / nc), c = document.createElement('canvas'); c.width = nc * (tw + gap) + gap; c.height = rows * (lh + ch + gap) + gap;
@@ -480,7 +481,7 @@ SCREENS.buste = () => {
   const mesiB = new Set(B.map(d => +d.mese + (bpExtra(d) ? 'x' : ''))), prevSame = Bp.filter(d => mesiB.has(+d.mese + (bpExtra(d) ? 'x' : ''))), dPrev = prevSame.length && sum(prevSame, 'netto') ? (net / sum(prevSame, 'netto') - 1) * 100 : null;
   const last = ord[ord.length - 1];
   const maxM = y === y0 ? +today().slice(5, 7) : 12, rows = [];
-  for (let m = 1; m <= maxM; m++) { const O = B.filter(d => +d.mese === m && !bpExtra(d)), X = B.filter(d => +d.mese === m && bpExtra(d)); if (O.length) O.forEach((d, k) => rows.push(k ? d : { ...d, _ex: X })); else if (X.length || !preAssM(`${y}-${pad(m)}`)) rows.push({ manca: m, _ex: X }); }
+  for (let m = 1; m <= maxM; m++) { const O = B.filter(d => +d.mese === m && !bpExtra(d)), X = B.filter(d => +d.mese === m && bpExtra(d)); if (O.length) O.forEach((d, k) => rows.push(k ? d : { ...d, _ex: X })); else if (X.length || (!preAssM(`${y}-${pad(m)}`) && !tmFuori(`${y}-${pad(m)}`))) rows.push({ manca: m, _ex: X }); }
   B.filter(d => !d.mese).forEach(d => rows.push(d));
   const row0 = d => d.manca ? `<button class="li" data-bpup="${y}-${pad(d.manca)}" style="width:100%;text-align:left;opacity:.75"><span class="mbtn" style="border:1.5px dashed var(--line2);color:var(--ink3)">${MESI3[d.manca - 1]}</span><span class="sp small" style="font-weight:700">Busta di ${MESI[d.manca - 1].toLowerCase()} da caricare</span><i class="ti ti-upload" style="color:var(--pri)"></i></button>`
     : `<button class="li" data-bp="${d.id}" style="width:100%;text-align:left"><span class="mbtn" style="background:${bpExtra(d) ? 'var(--purple-l)' : 'var(--pri-l)'};color:${bpExtra(d) ? 'var(--purple-d)' : 'var(--pri-d)'}">${bpExtra(d) || MESI3[(d.mese || 1) - 1]}<small>${d.anno}</small></span><span class="sp"><b>${esc(bpNome(d))}</b>${bpAgg(d) || (d._ex || []).length ? ` <span class="pl" style="background:var(--purple);color:#fff;font-size:11px">+ ${[bpAgg(d), ...(d._ex || []).map(bpExtra)].filter(Boolean).join(' + ')}</span>` : ''}<span class="small" style="display:block">${num(d.lordo) ? 'Lordo ' + eur(d.lordo) : ''}${num(d.trattenute) ? ' · trattenute ' + eur(d.trattenute) : ''}${!num(d.netto) ? '<b style="color:var(--red-d)">da completare</b>' : ''}</span>${pgBadge(d)}</span><span style="text-align:right"><b style="font-size:16px;white-space:nowrap">${num(d.netto) ? eur(d.netto) : '—'}</b>${d.file ? '<i class="ti ti-paperclip" title="File della busta allegato" style="display:block;font-size:17px;color:var(--pri);margin-top:3px"></i>' : ''}</span></button>`;
