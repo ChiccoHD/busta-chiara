@@ -20,7 +20,7 @@
 <style>
 :root{
   --bg:#F3F5FF;--card:#fff;--ink:#1F2340;--ink2:#3D4263;--ink3:#6A6F8F;--line:#ECEEF7;--line2:#CDD1E4;
-  --pri:#4F46E5;--pri-d:#312E81;--pri-l:#E8E7FD;
+  --pri:#4F46E5;--pri-d:#312E81;--pri-l:#E8E7FD;--g1:#6366F1;--g2:#4338CA;--g3:#312E81;--sh:rgba(67,56,202,.28);
   --blue:#378ADD;--blue-l:#E6F1FB;--blue-d:#0C447C;
   --green:#22A06B;--green-l:#E3F6EC;--green-d:#105C3B;
   --amber:#D98E04;--amber-l:#FEF3D7;--amber-d:#6B4500;
@@ -52,7 +52,7 @@ h1{font-size:25px;font-weight:900;margin:0;line-height:1.15}
 .bx{width:26px;height:26px;border-radius:9px;border:2px solid var(--line2);display:flex;align-items:center;justify-content:center;flex-shrink:0;color:#fff;background:#fff}
 .bx.on{border-color:transparent}
 .hd{display:flex;align-items:center;gap:12px;margin:6px 0 16px}
-.hic{width:50px;height:50px;border-radius:17px;display:flex;align-items:center;justify-content:center;flex-shrink:0;color:#fff;background:linear-gradient(135deg,#6366F1,#4338CA);box-shadow:0 6px 16px rgba(79,70,229,.3)}
+.hic{width:50px;height:50px;border-radius:17px;display:flex;align-items:center;justify-content:center;flex-shrink:0;color:#fff;background:linear-gradient(135deg,var(--g1),var(--g2));box-shadow:0 6px 16px var(--sh)}
 .hic i{font-size:27px}
 .sub{font-size:14px;color:var(--ink3);margin:1px 0 0;font-weight:600}
 .ib{width:42px;height:42px;border-radius:14px;background:#fff;display:inline-flex;align-items:center;justify-content:center;color:var(--ink);flex-shrink:0}
@@ -71,8 +71,24 @@ h1{font-size:25px;font-weight:900;margin:0;line-height:1.15}
 .empty i{font-size:38px;display:block;margin-bottom:6px;color:var(--pri)}
 .empty b{display:block;color:var(--ink);font-size:16px;margin-bottom:2px}
 .guida p{margin:0 0 10px}.guida p:last-child{margin-bottom:0}.guida ol,.guida ul{margin:0 0 10px;padding-left:20px}.guida li{margin-bottom:6px}
+.bgtint{position:fixed;inset:0;z-index:-1;background:radial-gradient(900px 420px at 85% -10%,var(--pri-l),transparent 70%),radial-gradient(700px 380px at -10% 10%,#FFF4E5,transparent 70%)}
+.dl{display:flex;align-items:center;gap:12px;padding:9px 6px;border-radius:14px}
+.dl+.dl{margin-top:2px}
+.dl .dn{width:48px;flex-shrink:0;border-radius:13px;padding:5px 0;text-align:center;background:var(--bg);line-height:1.05}
+.dl .dn small{display:block;font-size:10.5px;font-weight:800;text-transform:uppercase;color:var(--ink3)}
+.dl .dn b{font-size:19px;font-weight:900}
+.dl.fe{background:linear-gradient(90deg,var(--red-l),transparent)}
+.dl.fe .dn,.dl.dom .dn{background:var(--red-l)}.dl.fe .dn b,.dl.dom .dn b,.dl.fe .dn small,.dl.dom .dn small{color:var(--red-d)}
+.dl.oggi .dn{box-shadow:inset 0 0 0 2px var(--pri)}
+.dl .sg2{font-size:13px;font-weight:900;padding:3px 9px;border-radius:9px;white-space:nowrap}
+.dl .chips{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.dl .chip{font-size:11.5px;font-weight:800;padding:3px 8px;border-radius:20px;white-space:nowrap}
+.wk{font-size:11.5px;font-weight:900;text-transform:uppercase;letter-spacing:.5px;color:var(--ink3);margin:12px 6px 4px}
+.wk:first-child{margin-top:2px}
+.sw{width:54px;height:54px;border-radius:18px;display:flex;align-items:center;justify-content:center;color:#fff;box-shadow:0 4px 12px rgba(0,0,0,.12)}
+.sw.on{outline:3px solid var(--ink);outline-offset:3px}
 .err{font-size:13px;color:var(--red-d);margin:4px 2px 0;font-weight:700}
-.hero{border-radius:24px;padding:16px 18px;color:#fff;background:linear-gradient(135deg,#6366F1 0%,#4338CA 60%,#312E81 100%);margin-bottom:12px;box-shadow:0 10px 26px rgba(67,56,202,.28)}
+.hero{border-radius:24px;padding:16px 18px;color:#fff;background:linear-gradient(135deg,var(--g1) 0%,var(--g2) 60%,var(--g3) 100%);margin-bottom:12px;box-shadow:0 10px 26px var(--sh)}
 .hero .big{font-size:34px;font-weight:900;line-height:1.1;letter-spacing:-.5px}
 .hero .lab{font-size:13px;font-weight:800;opacity:.85}
 .hpill{background:rgba(255,255,255,.18);border-radius:999px;padding:4px 11px;font-size:12.5px;font-weight:800;display:inline-flex;align-items:center;gap:4px}
@@ -122,7 +138,7 @@ h1{font-size:25px;font-weight:900;margin:0;line-height:1.15}
 #toast{position:fixed;left:50%;bottom:calc(90px + var(--safe-bot));transform:translateX(-50%) translateY(180px);background:var(--ink);color:#fff;padding:11px 18px;border-radius:16px;font-weight:700;font-size:14px;z-index:60;transition:transform .25s;max-width:90vw;text-align:center}
 #toast.on{transform:translateX(-50%) translateY(0)}
 .login{min-height:82vh;display:flex;flex-direction:column;justify-content:center;gap:12px}
-.logo{width:92px;height:92px;border-radius:30px;background:linear-gradient(135deg,#6366F1,#312E81);color:#fff;display:flex;align-items:center;justify-content:center;margin:0 auto 6px;box-shadow:0 12px 30px rgba(67,56,202,.35)}
+.logo{width:92px;height:92px;border-radius:30px;background:linear-gradient(135deg,var(--g1),var(--g3));color:#fff;display:flex;align-items:center;justify-content:center;margin:0 auto 6px;box-shadow:0 12px 30px var(--sh)}
 .logo i{font-size:50px}
 .ovl{position:fixed;inset:0;z-index:70;background:#14162B;display:flex;flex-direction:column;padding-top:var(--safe-top);padding-bottom:var(--safe-bot)}
 .ovl .ib{background:rgba(255,255,255,.15);color:#fff}
@@ -136,7 +152,7 @@ h1{font-size:25px;font-weight:900;margin:0;line-height:1.15}
   .nav{top:0;bottom:0;right:auto;width:248px;border-top:none;border-right:1px solid var(--line);padding:22px 14px;align-items:flex-start;background:#fff}
   .nav>div{flex-direction:column;gap:6px;max-width:none}
   .nav .brand{display:flex;align-items:center;gap:10px;padding:0 6px 22px;font-size:19px;font-weight:900;color:var(--ink)}
-  .nav .brand .logo{width:42px;height:42px;border-radius:14px;margin:0;box-shadow:0 6px 16px rgba(67,56,202,.3)}
+  .nav .brand .logo{width:42px;height:42px;border-radius:14px;margin:0;box-shadow:0 6px 16px var(--sh)}
   .nav .brand .logo i{font-size:24px}
   .nav button{flex:none;flex-direction:row;gap:12px;padding:12px 14px;font-size:15.5px;justify-content:flex-start}
   .nav button i{font-size:23px}
@@ -161,10 +177,12 @@ h1{font-size:25px;font-weight:900;margin:0;line-height:1.15}
 </style>
 </head>
 <body>
+<div class="bgtint"></div>
 <div id="app"><div class="login"><div class="logo"><i class="ti ti-file-dollar"></i></div><p style="text-align:center;font-weight:800">Caricamento…</p></div></div>
 <nav class="nav" id="nav" style="display:none"></nav>
 <div id="sheet"><div class="in" id="sheetIn"></div></div>
 <div id="toast"></div>
+<script>try{var t=JSON.parse(localStorage.getItem("busta-tema")||"null");if(t)for(var k in t)document.documentElement.style.setProperty(k,t[k]);}catch(e){}</script>
 <script src="firebase-config.js"></script>
 <script src="app.js"></script>
 </body>
