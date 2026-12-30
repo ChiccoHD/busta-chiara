@@ -1,7 +1,7 @@
 'use strict';
 /* Busta Chiara — turni, buste paga e controllo della busta sui turni (ASM Taormina).
    Ognuno entra con il proprio account: i dati stanno in Firestore sotto users/{uid}. */
-const VER = '1.11.1';
+const VER = '1.12.0';
 
 /* ============ utilità ============ */
 const $ = s => document.querySelector(s);
@@ -116,6 +116,7 @@ const TABS = [['turni', 'Turni', 'ti-calendar-time'], ['buste', 'Buste paga', 't
 const hdr = (t, s, ic) => `<div class="hd"><div class="hic"><i class="ti ${ic}"></i></div><div class="sp"><h1>${t}</h1><p class="sub">${s}</p></div><button class="ib" data-guida="${GUIDA_TAB[S.ui.tab] || 0}" aria-label="Come funziona" title="Come funziona" style="background:var(--pri-l);color:var(--pri-d)"><i class="ti ti-help"></i></button></div>`;
 function render() {
   if (!S.ready) return;
+  if (navLast && navLast.tab !== S.ui.tab && !navPop) { navStack.push(navLast); if (navStack.length > 30) navStack.shift(); } navPop = false; navLast = { tab: S.ui.tab, pgM: S.ui.pgM, tMese: S.ui.tMese };
   const tab = S.ui.tab, ap = apertiCount(), tc = tmDaChiudere().length;
   $('#nav').style.display = '';
   $('#nav').innerHTML = `<div><span class="brand"><span class="logo"><i class="ti ti-file-dollar"></i></span><b>Busta Chiara</b></span>${TABS.map(([k, l, ic]) => `<button data-tab="${k}" class="${k === tab ? 'on' : ''}"><i class="ti ${ic}"></i>${l}${k === 'controllo' && ap ? `<em>${ap}</em>` : k === 'turni' && tc ? `<em>${tc}</em>` : ''}</button>`).join('')}</div>`;
@@ -503,17 +504,17 @@ function tfrInfo() { const c = cfg(), dove = c.tfrDove || '', T = S.buste.filter
   const az = dove === 'azienda' ? T : T.filter(d => dal && bYm(d) < dal), fo = dove === 'fondo' ? T.filter(d => !dal || bYm(d) >= dal) : [];
   const azTot = dove === 'fondo' && num(c.tfrAz) ? num(c.tfrAz) : az.reduce((a, d) => a + num(d.tfr), 0);
   return { dove, dal, az, fo, azTot, man: dove === 'fondo' && !!num(c.tfrAz), fondo: d => dove === 'fondo' && fo.includes(d) }; }
-function tfrScelta() { const c = cfg(), t = today(), y0 = +t.slice(0, 4), dal = c.tfrDal || '';
-  openForm({ title: 'Dove va il tuo TFR?', saveLabel: 'Salva',
-    fields: [{ k: 'dove', l: 'Il TFR', type: 'seg', opts: [['azienda', 'Resta in azienda'], ['fondo', 'Va in un fondo pensione']] },
+function tfrScelta(primo) { const c = cfg(), t = today(), y0 = +t.slice(0, 4), dal = c.tfrDal || '';
+  openForm({ title: primo ? 'Due cose per iniziare' : 'Dove va il tuo TFR?', saveLabel: 'Salva',
+    fields: [...(primo ? [{ k: 'assunto', l: 'Quando sei stato assunto?', type: 'date' }, { k: 'ha', type: 'note', l: 'Prima di questa data il calendario resta spento e non ti chiedo le buste. Puoi cambiarla in Profilo.' }] : []),{ k: 'dove', l: 'Il TFR', type: 'seg', opts: [['azienda', 'Resta in azienda'], ['fondo', 'Va in un fondo pensione']] },
       { k: 'h1', type: 'note', l: 'L\'app somma il TFR di ogni busta: è quello che hai accumulato in azienda.', show: v => v.dove === 'azienda' },
       { k: 'prima', l: 'Prima stava in azienda?', type: 'seg', opts: [['no', 'No, sempre nel fondo'], ['si', 'Sì, poi l\'ho spostato']], show: v => v.dove === 'fondo' },
       { k: 'dm', l: 'Va nel fondo dal mese', type: 'select', opts: MESI.map((m, i) => [String(i + 1), m]), show: v => v.dove === 'fondo' && v.prima === 'si' },
       { k: 'dy', l: 'dell\'anno', type: 'select', opts: Array.from({ length: 12 }, (_, i) => [String(y0 - i), String(y0 - i)]), show: v => v.dove === 'fondo' && v.prima === 'si' },
       { k: 'az', l: 'TFR rimasto in azienda (€, facoltativo)', type: 'number', ph: 'es. 250', show: v => v.dove === 'fondo' && v.prima === 'si' },
       { k: 'h2', type: 'note', l: 'Se non lo scrivi, l\'app somma il TFR delle buste caricate prima di quel mese. Quella cifra resta ferma in azienda; dalle buste successive potrai segnare il TFR come versato nel fondo.', show: v => v.dove === 'fondo' && v.prima === 'si' }],
-    val: { dove: c.tfrDove || '', prima: dal ? 'si' : 'no', dm: String(dal ? +dal.slice(5) : +t.slice(5, 7)), dy: String(dal ? +dal.slice(0, 4) : y0), az: num(c.tfrAz) ? f2(c.tfrAz).replace(/\./g, '') : '' },
-    onSave: v => { if (!v.dove) return 'Scegli dove va il TFR';
+    val: { assunto: c.assunto || '', dove: c.tfrDove || '', prima: dal ? 'si' : 'no', dm: String(dal ? +dal.slice(5) : +t.slice(5, 7)), dy: String(dal ? +dal.slice(0, 4) : y0), az: num(c.tfrAz) ? f2(c.tfrAz).replace(/\./g, '') : '' },
+    onSave: v => { if (!v.dove) return 'Scegli dove va il TFR'; if (primo) { if (v.assunto && v.assunto > today()) return 'La data di assunzione non può essere nel futuro'; cfgSet({ assunto: v.assunto || '', setup: 1 }); }
       if (v.dove === 'azienda') cfgSet({ tfrDove: 'azienda', tfrDal: '', tfrAz: 0 });
       else if (v.prima === 'si') cfgSet({ tfrDove: 'fondo', tfrDal: `${v.dy}-${pad(+v.dm)}`, tfrAz: num(v.az) || 0 });
       else cfgSet({ tfrDove: 'fondo', tfrDal: '', tfrAz: 0 });
@@ -918,12 +919,23 @@ function guida(i) { i = Math.max(0, Math.min(GUIDA.length - 1, +i || 0)); const 
     <div class="row" style="justify-content:center;gap:6px;margin:4px 0 14px">${GUIDA.map((_, k) => `<button data-guida="${k}" aria-label="Pagina ${k + 1}" style="width:${k === i ? 22 : 9}px;height:9px;border-radius:9px;background:${k === i ? 'var(--pri)' : 'var(--line2)'}"></button>`).join('')}</div>
     <div class="gr2">${i ? `<button class="btn ghost" data-guida="${i - 1}" style="margin:0"><i class="ti ti-arrow-left"></i>Indietro</button>` : '<span></span>'}${last ? `<button class="btn" data-a="sheetClose" style="margin:0"><i class="ti ti-check"></i>Ho capito</button>` : `<button class="btn" data-guida="${i + 1}" style="margin:0">Avanti<i class="ti ti-arrow-right"></i></button>`}</div>`); }
 let guidaFatta = false;
-function guidaPrimaVolta() { if (guidaFatta || !S.ready) return; guidaFatta = true; if (cfg().guida) { if (!cfg().tfrDove) setTimeout(() => { if (!$('#sheet').classList.contains('on') && !cfg().tfrDove) tfrScelta(); }, 800); return; } setTimeout(() => { if (!$('#sheet').classList.contains('on')) { guida(0); DB.upd('config', 'impost', { guida: 1 }); } }, 600); }
+let dopoGuida = false;
+function guidaPrimaVolta() { if (guidaFatta || !S.ready) return; guidaFatta = true; if (cfg().guida) { if (!cfg().tfrDove || !cfg().setup) setTimeout(() => { if (!$('#sheet').classList.contains('on') && (!cfg().tfrDove || !cfg().setup)) tfrScelta(true); }, 800); return; } dopoGuida = true; setTimeout(() => { if (!$('#sheet').classList.contains('on')) { guida(0); DB.upd('config', 'impost', { guida: 1 }); } }, 600); }
 
 /* ============ sheet e moduli ============ */
 let sheetCtx = null;
+/* tasto indietro del telefono: chiude il file aperto o la finestra, poi torna alla schermata di prima; solo dalla home esce dall'app */
+let navStack = [], navLast = null, navPop = false;
+try { history.replaceState({ bc: 0 }, ''); history.pushState({ bc: 1 }, ''); } catch (e) { }
+addEventListener('popstate', () => { const ov = document.querySelector('.ovl');
+  if (ov) { if (ov._u) try { URL.revokeObjectURL(ov._u); } catch (e) { } ov.remove(); }
+  else if ($('#sheet').classList.contains('on')) closeSheet();
+  else if (navStack.length || S.ui.tab !== 'turni') { const p0 = navStack.pop() || { tab: 'turni' }; navPop = true; S.ui.tab = p0.tab; if (p0.pgM) S.ui.pgM = p0.pgM; if (p0.tMese) S.ui.tMese = p0.tMese; render.keep = false; render(); window.scrollTo(0, 0); }
+  else { history.back(); return; }
+  history.pushState({ bc: 1 }, ''); });
 function sheet(html) { $('#sheetIn').innerHTML = html; $('#sheet').classList.add('on'); document.body.style.overflow = 'hidden'; }
-function closeSheet() { $('#sheet').classList.remove('on'); document.body.style.overflow = ''; const c = sheetCtx; sheetCtx = null; if (c && c.onClose && !c.saved) c.onClose(); schedule(); }
+function closeSheet() { $('#sheet').classList.remove('on'); document.body.style.overflow = ''; const c = sheetCtx; sheetCtx = null; if (c && c.onClose && !c.saved) c.onClose(); schedule();
+  if (dopoGuida && !c) { dopoGuida = false; if (!cfg().tfrDove || !cfg().setup) setTimeout(() => { if (!$('#sheet').classList.contains('on')) tfrScelta(true); }, 400); } }
 $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
 function openForm(o) { sheetCtx = o; const v = { ...(o.val || {}) }; o.cur = v;
   const fld = f => { const val = v[f.k] ?? ''; let inp;
