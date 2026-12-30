@@ -1,7 +1,7 @@
 'use strict';
 /* Busta Chiara — turni, buste paga e controllo della busta sui turni (ASM Taormina).
    Ognuno entra con il proprio account: i dati stanno in Firestore sotto users/{uid}. */
-const VER = '1.12.2';
+const VER = '1.13.0';
 
 /* ============ utilità ============ */
 const $ = s => document.querySelector(s);
@@ -234,7 +234,6 @@ SCREENS.turni = () => {
     cells += `<button class="tcd${ds === t ? ' oggi' : ''}" data-tday="${ds}"><b style="${fe || dom ? 'color:var(--red)' : ''}">${g}</b>${x ? `<span class="tcp" style="background:${c[0]};color:${c[1]}">${esc(lab)}</span>` : ''}${x && x.tipo === 'turno' && x.ore[0] ? `<span class="tco">${x.ore[0].replace('–', '-')}</span>` : ''}${x && x.mr ? `<span class="tcp" style="background:var(--red);color:#fff;font-size:10.5px">MR</span>` : ''}${x && x.str ? `<span class="tcp" style="background:var(--amber);color:#fff;font-size:10.5px">+${strHM(x.str)}</span>` : ''}</button>`; }
   const R = pgCalc(mk), arch = tmChiusi().filter(k => k !== mk).slice(0, 12);
   return hdr('Turni', 'Il tuo mese di lavoro', 'ti-calendar-time') + tmHome() + homeHero() +
-    `<div class="gr2 oggi2" style="margin-bottom:12px">${card(t, 'Oggi')}${card(addDays(t, 1), 'Domani')}</div>` +
     `<div class="split"><div>` + `<div class="card row" style="padding:8px"><button class="ib" ${preAssM(ymAdd(mk, -1)) ? 'disabled style="opacity:.3"' : `data-tmese="${ymAdd(mk, -1)}" style="background:var(--pri-l);color:var(--pri-d)"`} aria-label="Mese prima"><i class="ti ti-chevron-left"></i></button><div class="sp" style="text-align:center"><b style="font-size:18px">${MESI[mo - 1]} ${y}</b>${chiuso ? ' <i class="ti ti-lock" style="color:var(--green-d)"></i>' : ''}${mk !== t.slice(0, 7) ? `<div><button class="small" data-tmese="${t.slice(0, 7)}" style="text-decoration:underline">Torna a oggi</button></div>` : ''}</div><button class="ib" data-tmese="${ymAdd(mk, 1)}" aria-label="Mese dopo" style="background:var(--pri-l);color:var(--pri-d)"><i class="ti ti-chevron-right"></i></button></div>` +
     (preAss(`${mk}-01`) ? `<div class="card row" style="gap:10px;background:var(--bg);color:var(--ink2)"><i class="ti ti-user-off" style="font-size:24px"></i><span class="sp"><b>${preAssM(mk) ? 'In questo mese non eri ancora assunto' : `Assunto il ${+assD().slice(8)} ${MESI[+assD().slice(5, 7) - 1].toLowerCase()}`}</b><span class="small" style="display:block">Data di assunzione: ${+assD().slice(8)} ${MESI[+assD().slice(5, 7) - 1].toLowerCase()} ${assD().slice(0, 4)}${preAssM(mk) ? ' · i giorni prima non si possono segnare' : ''}</span></span></div>` : '') +
     `<div class="card" style="padding:10px"><div class="tcal">${['L', 'M', 'M', 'G', 'V', 'S', 'D'].map(x => `<span class="tch">${x}</span>`).join('')}${cells}</div>
@@ -806,13 +805,27 @@ function prossimoTurno() { const now = new Date(), t = today(), mins = now.getHo
   for (let k = 0; k < 45; k++) { const ds = addDays(t, k), x = turnoDi(ds); if (!x || x.tipo !== 'turno' || !x.ore.length) continue; const st = hm(x.ore[0].split('–')[0]); if (k === 0 && st + 390 <= mins) continue;
     const start = parse(ds); start.setMinutes(st); return { ds, x, k, inCorso: k === 0 && st <= mins, diff: Math.round((start - now) / 60000) }; } return null; }
 const fraTxt = m => m < 60 ? `fra ${m} min` : m < 60 * 36 ? `fra ${Math.floor(m / 60)} h${m % 60 ? ' ' + (m % 60) + ' min' : ''}` : `fra ${Math.round(m / 1440)} ${Math.round(m / 1440) === 1 ? 'giorno' : 'giorni'}`;
-function homeHero() { const u = S.user, nome = u && u.displayName ? u.displayName.split(' ')[0] : '', P = prossimoTurno(), h = new Date().getHours(), saluto = h < 13 ? 'Buongiorno' : h < 18 ? 'Buon pomeriggio' : 'Buonasera';
-  const quando = P ? (P.k === 0 ? 'Oggi' : P.k === 1 ? 'Domani' : `${GGL[parse(P.ds).getDay()]} ${fdate(P.ds)}`) : '';
-  return `<div class="hero" style="position:relative;overflow:hidden"><i class="ti ti-calendar-time" style="position:absolute;right:-14px;bottom:-22px;font-size:120px;opacity:.12"></i>
-    <div class="lab">${saluto}${nome ? ', ' + esc(nome) : ''} 👋</div>
-    ${P ? `<div style="font-size:13px;font-weight:800;opacity:.85;margin-top:8px">${P.inCorso ? 'Turno in corso' : 'Prossimo turno'}</div><div class="big" style="font-size:28px">${quando} · ${esc(P.x.ore[0].replace('–', '–'))}</div>
-      <div class="row" style="gap:6px;margin-top:10px;flex-wrap:wrap">${P.x.sigla ? `<span class="hpill">${esc(P.x.sigla)}</span>` : ''}${P.x.mr ? '<span class="hpill">Mancato riposo</span>' : ''}${!P.inCorso ? `<span class="hpill"><i class="ti ti-hourglass"></i> ${fraTxt(P.diff)}</span>` : ''}${festivo(P.ds) ? `<span class="hpill">🎉 ${esc(festivo(P.ds))}</span>` : ''}</div>`
-      : `<div class="big" style="font-size:24px;margin-top:6px">Nessun turno in vista</div><div style="font-size:13px;opacity:.9;margin-top:4px">Carica la foto del foglio dei turni per vederli qui.</div>`}</div>`; }
+/* banner unico: oggi in grande, domani in un riquadro a parte; se nessuno dei due lavora, il prossimo turno */
+function homeHero() { const u = S.user, nome = u && u.displayName ? u.displayName.split(' ')[0] : '', now = new Date(), h = now.getHours(), mins = h * 60 + now.getMinutes(), saluto = h < 13 ? 'Buongiorno' : h < 18 ? 'Buon pomeriggio' : 'Buonasera', t = today(), dm = addDays(t, 1);
+  const stato = (ds, k) => { const x = turnoDi(ds); if (!x) return { x, tit: 'Non segnato', sub: 'non ancora nel calendario' };
+    if (x.tipo !== 'turno') return { x, tit: x.sigla === 'RA' ? 'Riposo aggiuntivo' : TT[x.tipo][0], sub: x.note || '' };
+    const o = x.ore[0] || '', [a, b] = o.split('–'), st = hm(a || '00:00'); let en = b ? hm(b) : st; if (en <= st) en += 1440;
+    const sub = !k && o ? (mins < st ? fraTxt(st - mins) : mins < en ? `in corso · finisce alle ${b}` : 'finito') : '';
+    return { x, tit: o || 'orario da scegliere', sub }; };
+  const pills = (x, ds) => [x && x.sigla && x.tipo === 'turno' ? `<span class="hpill">${esc(x.sigla)}</span>` : '', x && x.mr ? '<span class="hpill">Mancato riposo</span>' : '', x && x.str ? `<span class="hpill">+${strHM(x.str)} straord.</span>` : '', festivo(ds) ? `<span class="hpill">🎉 ${esc(festivo(ds))}</span>` : ''].join('');
+  const O = stato(t, 0), D = stato(dm, 1), ie = turnoDi(addDays(t, -1)), ieO = ie && ie.tipo === 'turno' && ie.ore[0] ? ie.ore[0].split('–') : null;
+  const ieri = ieO && hm(ieO[1]) <= hm(ieO[0]) && mins < hm(ieO[1]) ? `<div class="hpill" style="display:inline-flex;margin-top:8px"><i class="ti ti-moon"></i> Turno di ieri in corso fino alle ${ieO[1]}</div>` : '';
+  const lavora = x => x && x.tipo === 'turno', P = !lavora(O.x) && !lavora(D.x) ? prossimoTurno() : null;
+  return `<div class="hero" style="position:relative;overflow:hidden;padding-bottom:14px"><i class="ti ti-calendar-time" style="position:absolute;right:-14px;top:-10px;font-size:120px;opacity:.1"></i>
+    <div class="lab">${saluto}${nome ? ', ' + esc(nome) : ''} 👋</div>${ieri}
+    <div style="margin-top:10px">
+      <div style="font-size:12px;font-weight:900;letter-spacing:.6px;text-transform:uppercase;opacity:.85">Oggi · ${GGL[parse(t).getDay()]} ${+t.slice(8)}</div>
+      <div class="big" style="font-size:${lavora(O.x) ? 32 : 28}px;margin-top:2px">${esc(O.tit)}</div>
+      ${O.sub || pills(O.x, t) ? `<div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap">${O.sub ? `<span class="hpill" style="background:rgba(255,255,255,.28)">${lavora(O.x) ? '<i class="ti ti-hourglass"></i> ' : ''}${esc(O.sub)}</span>` : ''}${pills(O.x, t)}</div>` : ''}</div>
+    <div class="row" style="gap:12px;margin-top:14px;padding:12px 14px;border-radius:18px;background:rgba(255,255,255,.14);box-shadow:inset 0 0 0 1px rgba(255,255,255,.22)">
+      <span style="display:flex;flex-direction:column;align-items:center;min-width:44px;padding:4px 0;border-radius:12px;background:rgba(255,255,255,.2)"><small style="font-size:10.5px;font-weight:900;text-transform:uppercase;opacity:.9">${GG[parse(dm).getDay()]}</small><b style="font-size:19px;line-height:1">${+dm.slice(8)}</b></span>
+      <span class="sp" style="min-width:0"><span style="display:block;font-size:11.5px;font-weight:900;letter-spacing:.6px;text-transform:uppercase;opacity:.8">Domani</span><b style="display:block;font-size:19px;line-height:1.2">${esc(D.tit)}</b>${pills(D.x, dm) ? `<span class="row" style="gap:5px;margin-top:5px;flex-wrap:wrap">${pills(D.x, dm)}</span>` : D.sub && !D.x ? `<span style="font-size:12px;opacity:.8">${D.sub}</span>` : ''}</span></div>
+    ${P ? `<div style="font-size:13px;font-weight:700;opacity:.92;margin-top:10px"><i class="ti ti-arrow-right"></i> Prossimo turno: <b>${GGL[parse(P.ds).getDay()]} ${fdate(P.ds)} · ${esc(P.x.ore[0])}</b>${P.x.sigla ? ' · ' + esc(P.x.sigla) : ''} (${fraTxt(P.diff)})</div>` : ''}</div>`; }
 function prossimeFeste() { const t = today(), L = []; for (let k = 0; k < 400 && L.length < 4; k++) { const ds = addDays(t, k), f = festivo(ds); if (f) L.push([ds, f]); }
   return `<div class="sec"><i class="ti ti-confetti"></i>Prossime festività</div><div class="card" style="padding:8px 10px">${L.map(([ds, f]) => { const x = turnoDi(ds), d = parse(ds), k = Math.round((d - parse(t)) / 864e5);
     return `<button class="dl fe" data-tday="${ds}" style="width:100%;text-align:left"><span class="dn"><small>${MESI3[d.getMonth()]}</small><b>${d.getDate()}</b></span><span class="sp"><b style="display:block">${esc(f)}</b><span class="small">${GGL[d.getDay()]}${k === 0 ? ' · oggi' : k === 1 ? ' · domani' : ` · fra ${k} giorni`}</span></span>${x ? `<span class="chip" style="background:${tCol(x)[0]};color:${tCol(x)[1]};font-size:12px">${x.tipo === 'turno' ? 'lavori ' + esc(x.sigla || '') : TT[x.tipo][0]}</span>` : ''}</button>`; }).join('')}</div>`; }
