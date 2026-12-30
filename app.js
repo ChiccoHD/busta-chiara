@@ -1,7 +1,7 @@
 'use strict';
 /* Busta Chiara — turni, buste paga e controllo della busta sui turni (ASM Taormina).
    Ognuno entra con il proprio account: i dati stanno in Firestore sotto users/{uid}. */
-const VER = '1.9.0';
+const VER = '1.9.1';
 
 /* ============ utilità ============ */
 const $ = s => document.querySelector(s);
@@ -303,7 +303,7 @@ function tfNomeRiga(cols) { // ritaglio della colonna dei nomi, alla riga toccat
 function tfMosaic(cols, prev, idx) { const T = S.ui.tfImg, I = idx || cols.map((_, i) => i), n = I.length, nc = 7, tw = 150, lh = 30, sv = prev ? I.map(i => tfSalvato(`${T.mese}-${pad(i + 1)}`)) : [], fh = sv.some(Boolean) ? 38 : 0, hh = prev ? 46 : 0, ch = 64 + hh + fh, gap = 8, rows = Math.ceil(n / nc), c = document.createElement('canvas'); c.width = nc * (tw + gap) + gap; c.height = rows * (lh + ch + gap) + gap;
   const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); const bh = T.h * T.band, sy = Math.max(0, Math.min(T.h - bh, T.yR * T.h - bh / 2));
   I.forEach((i, p) => { const [a, b] = cols[i], cx = gap + (p % nc) * (tw + gap), cy = gap + Math.floor(p / nc) * (lh + ch + gap), sx = a * T.w, sw = Math.max(2, (b - a) * T.w), sc = Math.min(tw / sw, (ch - hh - fh) / bh), dw = sw * sc, dh = bh * sc;
-    x.fillStyle = '#000'; x.font = 'bold 24px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(i + 1), cx + tw / 2, cy + lh / 2);
+    x.fillStyle = '#000'; x.font = 'bold 24px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(prev ? String(i + 1) : String.fromCharCode(65 + p), cx + tw / 2, cy + lh / 2); // per l'AI lettere, non numeri: sigle come 2 o 3 si confondevano con il giorno
     if (prev) { const sh = Math.max(0, Math.min(T.h - bh, T.yH * T.h - bh / 2)), s2 = Math.min(tw / sw, (hh - 4) / bh); x.drawImage(T.im, sx, sh, sw, bh, cx + (tw - sw * s2) / 2, cy + lh + 2, sw * s2, bh * s2); }
     x.drawImage(T.im, sx, sy, sw, bh, cx + (tw - dw) / 2, cy + lh + hh + (ch - hh - fh - dh) / 2, dw, dh);
     if (fh) { x.fillStyle = '#E8E7FD'; x.fillRect(cx, cy + lh + ch - fh, tw, fh); x.fillStyle = sv[p] ? '#312E81' : '#8a94a0'; x.font = `bold ${sv[p].length > 5 ? 22 : 27}px sans-serif`; x.fillText(sv[p] || '–', cx + tw / 2, cy + lh + ch - fh / 2 + 1); } x.strokeStyle = '#999'; x.lineWidth = 1; x.strokeRect(cx + .5, cy + lh + .5, tw - 1, ch - 1); });
@@ -342,14 +342,14 @@ async function tfLeggi() { const T = S.ui.tfImg, cols = T.cols || tfCols(); if (
   let pc = 5; const tm = setInterval(() => { pc = Math.min(92, pc + (92 - pc) * .1); const e = $('#tfBar'); if (e) e.style.width = pc + '%'; }, 700);
   try { // una settimana alla volta (7 riquadri): con tutto il mese insieme l'AI poteva rileggere due volte la stessa riga e slittare di 7 giorni
     const sett = []; for (let i = 0; i < cols.length; i += 7) sett.push(cols.map((_, k) => k).slice(i, i + 7));
-    const leggi = async L => { const body = { img: tfMosaic(cols, false, L).toDataURL('image/jpeg', .92), nome: T.nome, mosaico: cols.length, lista: L.map(i => i + 1) };
+    const leggi = async L => { const body = { img: tfMosaic(cols, false, L).toDataURL('image/jpeg', .92), nome: T.nome, mosaico: cols.length, lista: L.map(i => i + 1), lettere: 1 };
       let r; try { r = await apiCall('/api/turni', body); } catch (e1) { if (!/fetch|network|rete|abort|tempo|leggibile/i.test(e1.message)) throw e1; r = await apiCall('/api/turni', body); }
       return (r.giorni || []).filter(x => x.c && L.includes(x.g - 1)); };
     const RR = await Promise.allSettled(sett.map(leggi)); if (RR.every(x => x.status === 'rejected')) throw RR[0].reason;
     let G = []; RR.forEach(x => { if (x.status === 'fulfilled') x.value.forEach(z => { if (!G.some(q => q.g === z.g)) G.push(z); }); });
     const manca = cols.map((_, i) => i).filter(i => !G.some(x => x.g === i + 1)); // giorni rimasti senza sigla: li rileggo da soli, più grandi
     if (manca.length && manca.length < cols.length) { const e = $('#tfBar'); if (e) e.parentElement.insertAdjacentHTML('afterend', `<p class="small" style="margin-top:10px">Rileggo ${manca.length} ${manca.length === 1 ? 'giorno' : 'giorni'} che non avevo letto bene…</p>`);
-      try { const r2 = await apiCall('/api/turni', { img: tfMosaic(cols, false, manca).toDataURL('image/jpeg', .92), nome: T.nome, mosaico: cols.length, lista: manca.map(i => i + 1) }); (r2.giorni || []).forEach(x => { if (x.c && manca.includes(x.g - 1) && !G.some(z => z.g === x.g)) G.push(x); }); } catch (e2) { } }
+      try { const r2 = await apiCall('/api/turni', { img: tfMosaic(cols, false, manca).toDataURL('image/jpeg', .92), nome: T.nome, mosaico: cols.length, lista: manca.map(i => i + 1), lettere: 1 }); (r2.giorni || []).forEach(x => { if (x.c && manca.includes(x.g - 1) && !G.some(z => z.g === x.g)) G.push(x); }); } catch (e2) { } }
     G = G.sort((a, b) => a.g - b.g);
     clearInterval(tm); const [yy, mm] = T.mese.split('-').map(Number); S.ui.tfRes = { giorni: G, mese: mm, anno: yy, nome: T.nome, tot: cols.length };
     const k = tfSfasa(S.ui.tfRes); if (k && !T.rip) { T.rip = true; T.off = (T.off || 0) + k; T.cols = null; toast('Le colonne erano spostate di un giorno: rileggo'); return tfLeggi(); } turniFotoDiff(); }

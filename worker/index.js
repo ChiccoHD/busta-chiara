@@ -41,12 +41,19 @@ async function aiJSON(env, messages, ok) {
 const MOS_PROMPT = (n, L) => `L'immagine è una griglia di ${n} riquadri numerati ${L ? 'con questi numeri, in ordine: ' + L.join(', ') : 'da 1 a ' + n}. In ogni riquadro, in alto c'è un numero nero (il giorno) e sotto, dentro il rettangolo, c'è una casella ritagliata da un foglio dei turni con una sigla: per esempio 1, 2, 3, 1a, 2a, 3a, 1al, 9a, 15.3al, 1L, 2L, 3P, 1P, R, RA, F, C, MRC, MC, M, CP, 104, Fv1, 1Point, un orario come 23:00 o 9:00, oppure niente (casella vuota). Alcune sigle finiscono con * o + (cambio turno).
 Per OGNI riquadro scrivi la sigla che vedi nel rettangolo, esattamente come è scritta (stesse lettere e numeri, maiuscole e minuscole, con * o + se ci sono). Non confondere il numero del giorno in alto con la sigla nel rettangolo.
 Rispondi SOLO con JSON valido: {"giorni": [{"g": 1, "c": "<sigla>"}, {"g": 2, "c": "<sigla>"}, …]} con tutti i ${n} riquadri in ordine (in "g" il numero scritto sopra il riquadro); usa "" se il rettangolo è vuoto.`;
-async function leggiTurni(env, img, n, lista) {
+/* riquadri con le lettere A, B, C…: le sigle fatte di sole cifre (1, 2, 3) non si confondono con l'etichetta del riquadro */
+const MOS_PROMPT_L = n => { const E = Array.from({ length: n }, (_, i) => String.fromCharCode(65 + i)); return `L'immagine è una griglia di ${n} riquadri. Sopra ogni riquadro c'è una LETTERA nera (${E.join(', ')}). Sotto la lettera, dentro il rettangolo, c'è una casella ritagliata da un foglio dei turni con una sigla: per esempio 1, 2, 3, 1a, 2a, 3a, 1al, 9a, 15.3al, 1L, 2L, 3P, 1P, R, RA, F, C, MRC, MC, M, CP, 104, Fv1, 1Point, 10Point, 09Fm, un orario come 23:00 o 9:00, oppure niente (casella vuota). Alcune sigle finiscono con * o + (cambio turno). Molte sigle sono un solo numero (1, 2 o 3): scrivilo così com'è.
+Per OGNI lettera scrivi la sigla che vedi nel rettangolo sotto di essa, esattamente come è scritta (stesse lettere e numeri, maiuscole e minuscole).
+Rispondi SOLO con JSON valido: {"giorni": [{"g": "A", "c": "<sigla>"}, {"g": "B", "c": "<sigla>"}, …]} con tutte le ${n} lettere in ordine; usa "" se il rettangolo è vuoto.`; };
+async function leggiTurni(env, img, n, lista, lettere) {
   if (!/^data:image\/(jpeg|png|webp);base64,/.test(img) || img.length > 3500000) return { errore: 'foto non valida' };
   if (!(n >= 28 && n <= 31)) return { errore: 'numero di giorni non valido' };
   const L = Array.isArray(lista) ? lista.map(Number).filter(g => g >= 1 && g <= n).slice(0, 31) : null; // seconda lettura: solo i giorni rimasti senza sigla
-  const r = await aiJSON(env, [{ role: 'user', content: [{ type: 'text', text: MOS_PROMPT(L ? L.length : n, L) }, { type: 'image_url', image_url: { url: img } }] }], j => Array.isArray(j.giorni));
+  const r = await aiJSON(env, [{ role: 'user', content: [{ type: 'text', text: lettere ? MOS_PROMPT_L(L ? L.length : n) : MOS_PROMPT(L ? L.length : n, L) }, { type: 'image_url', image_url: { url: img } }] }], j => Array.isArray(j.giorni));
   if (r.errore) return r;
+  if (lettere) { const D = L || Array.from({ length: n }, (_, i) => i + 1), out = [];
+    r.giorni.forEach((x, p) => { const k = /^[A-Za-z]$/.test(String(x.g || '').trim()) ? String(x.g).trim().toUpperCase().charCodeAt(0) - 65 : p, g = D[k], c = String(x.c == null ? '' : x.c).trim().slice(0, 12); if (g && c && !out.some(z => z.g === g)) out.push({ g, c }); });
+    return { giorni: out, modello: r.modello }; }
   return { giorni: r.giorni.map(x => ({ g: Math.round(+x.g), c: String(x.c == null ? '' : x.c).trim().slice(0, 12) })).filter(x => x.g >= 1 && x.g <= 31 && x.c && (!L || L.includes(x.g))), modello: r.modello };
 }
 
@@ -84,7 +91,7 @@ export default {
       if (req.method !== 'POST') return json({ errore: 'metodo' }, 405);
       const b = await req.json().catch(() => ({})), uid = await whoCalls(env, u.origin, b.idToken);
       if (!uid) return json({ errore: 'Accesso scaduto: esci e rientra' }, 401);
-      if (u.pathname === '/api/turni') { const r = await leggiTurni(env, String(b.img || ''), Math.round(+b.mosaico) || 0, b.lista); return json(r, r.errore ? 422 : 200); }
+      if (u.pathname === '/api/turni') { const r = await leggiTurni(env, String(b.img || ''), Math.round(+b.mosaico) || 0, b.lista, !!b.lettere); return json(r, r.errore ? 422 : 200); }
       if (u.pathname === '/api/busta') { const r = await leggiBusta(env, String(b.img || ''), b.testo); return json(r, r.errore ? 422 : 200); }
       return json({ errore: 'non trovato' }, 404);
     } catch (e) { return json({ errore: e.message }, 500); }
