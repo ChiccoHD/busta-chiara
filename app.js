@@ -1,7 +1,7 @@
 'use strict';
 /* Busta Chiara — turni, buste paga e controllo della busta sui turni (ASM Taormina).
    Ognuno entra con il proprio account: i dati stanno in Firestore sotto users/{uid}. */
-const VER = '1.21.0';
+const VER = '1.22.0';
 
 /* ============ utilità ============ */
 const $ = s => document.querySelector(s);
@@ -985,6 +985,10 @@ function calendario() { const c = cfg(), on = S.mode === 'cloud' && c.calCode, u
         <p class="small" style="margin:10px 2px 0">Google aggiorna i calendari abbonati ogni qualche ora (non subito); iPhone di solito ogni ora: puoi sceglierlo in Impostazioni › Calendario › Account › Recupero dati.<br>Chi ha il link vede i tuoi turni: dallo solo a chi vuoi.</p>
         <div class="gr2" style="margin-top:10px"><button class="btn ghost" data-a="calRigenera" style="margin:0"><i class="ti ti-refresh"></i>Cambia link</button><button class="btn ghost" data-a="calSpegni" style="margin:0;color:var(--red-d)"><i class="ti ti-link-off"></i>Spegni</button></div></div>`}
     <div class="sec"><i class="ti ti-bell"></i>Avvisi e file</div><button class="li card" data-a="calFile" style="width:100%;text-align:left;gap:10px"><i class="ti ti-download" style="font-size:22px;color:var(--pri)"></i><span class="sp"><b>Avvisi prima dei turni e file da scaricare</b><span class="small" style="display:block">avviso ${+(c.promPrima ?? 60) ? (+(c.promPrima ?? 60) >= 720 ? 'la sera prima' : `${c.promPrima ?? 60} min prima`) : 'spento'} · promemoria del mese ${c.promMese === false ? 'spenti' : 'accesi'}</span></span><i class="ti ti-chevron-right"></i></button>`); }
+function nuovaVersione() { if (document.getElementById('nuovaVer')) return; const d = document.createElement('div'); d.id = 'nuovaVer';
+  d.innerHTML = `<button style="display:flex;align-items:center;gap:10px;width:100%;padding:12px 14px;border-radius:18px;background:linear-gradient(135deg,var(--g1),var(--g2));color:#fff;font-weight:800;font-size:14.5px;box-shadow:0 10px 30px rgba(0,0,0,.25);text-align:left"><i class="ti ti-sparkles" style="font-size:24px"></i><span style="flex:1">È disponibile una nuova versione<span style="display:block;font-size:12.5px;font-weight:600;opacity:.9">Tocca per aggiornare l'app</span></span><span style="background:rgba(255,255,255,.25);padding:7px 12px;border-radius:12px">Aggiorna</span></button>`;
+  d.style.cssText = 'position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:60;max-width:520px;margin:0 auto';
+  d.onclick = () => location.reload(); document.body.appendChild(d); }
 /* ============ statistiche dell'anno ============ */
 function statAnno(y, finoA) { const M = [], fasce = { m: 0, p: 0, n: 0 }, sig = {}; let ore = 0, serie = 0, maxS = 0, maxSDa = '', curDa = '';
   for (let m = 1; m <= 12; m++) { const ym = `${y}-${pad(m)}`; if (preAssM(ym)) { M.push(null); continue; } const R = pgCalc(ym); let oreM = 0, notti = 0;
@@ -1225,7 +1229,11 @@ async function bootCloud() { S.mode = 'cloud';
     S.ready = true; subsOn = true; startSubs(); render(); }); }
 function bootDemo() { S.mode = 'demo'; Local.init(); DB = Local; S.ready = true; startSubs(); render(); }
 (function boot() {
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
+  if ('serviceWorker' in navigator && location.protocol === 'https:') { const avevaSw = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.register('sw.js').then(reg => { const chk = () => reg.update().catch(() => { }); setInterval(chk, 20 * 60000); document.addEventListener('visibilitychange', () => { if (!document.hidden) chk(); }); }).catch(() => { });
+    // è arrivata una versione nuova mentre l'app era aperta: badge per ricaricare
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (avevaSw) nuovaVersione(); }); }
+  try { const vv = localStorage.getItem('busta-ver'); if (vv && vv !== VER) setTimeout(() => toast(`Aggiornata alla versione ${VER} ✨`), 1200); localStorage.setItem('busta-ver', VER); } catch (e) { }
   let prova = false; try { prova = localStorage.getItem('busta-prova-on') === '1'; } catch (e) { }
   if (!window.FIREBASE_CONFIG) { bootDemo(); return; }
   if (prova) { bootDemo(); return; }
