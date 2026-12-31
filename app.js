@@ -1,7 +1,7 @@
 'use strict';
 /* Busta Chiara — turni, buste paga e controllo della busta sui turni (ASM Taormina).
    Ognuno entra con il proprio account: i dati stanno in Firestore sotto users/{uid}. */
-const VER = '1.22.2';
+const VER = '1.22.3';
 
 /* ============ utilità ============ */
 const $ = s => document.querySelector(s);
@@ -120,7 +120,7 @@ function render() {
   calPubblica();
   if (navLast && navLast.tab !== S.ui.tab && !navPop) { navStack.push(navLast); if (navStack.length > 30) navStack.shift(); arma(); } navPop = false; navLast = { tab: S.ui.tab, pgM: S.ui.pgM, tMese: S.ui.tMese }; try { localStorage.setItem('busta-vista', JSON.stringify({ tab: S.ui.tab, pgM: S.ui.pgM, tMese: S.ui.tMese, bpY: S.ui.bpY })); } catch (e) { } // dopo un aggiornamento della pagina si riparte da qui
   const tab = S.ui.tab, ap = apertiCount(), tc = tmDaChiudere().length;
-  $('#nav').style.display = '';
+  $('#nav').style.display = ''; document.body.classList.remove('nonav');
   $('#nav').innerHTML = `<div><span class="brand"><span class="logo"><i class="ti ti-file-dollar"></i></span><b>Busta Chiara</b></span>${TABS.map(([k, l, ic]) => `<button data-tab="${k}" class="${k === tab ? 'on' : ''}"><i class="ti ${ic}"></i>${l}${k === 'controllo' && ap ? `<em>${ap}</em>` : k === 'turni' && tc ? `<em>${tc}</em>` : ''}</button>`).join('')}</div>`;
   const y = window.scrollY;
   $('#app').innerHTML = (SCREENS[tab] || SCREENS.turni)() + `<p class="small" style="text-align:center;margin-top:18px;opacity:.7">Busta Chiara ${VER}${S.mode === 'demo' ? ' · modalità prova: i dati restano su questo telefono' : ''}</p>`;
@@ -911,8 +911,8 @@ function homeHero() { const u = S.user, nome = u && u.displayName ? u.displayNam
   const O = stato(t, 0), D = stato(dm, 1), ie = turnoDi(addDays(t, -1)), ieO = ie && ie.tipo === 'turno' && ie.ore[0] ? ie.ore[0].split('–') : null;
   const ieri = ieO && ieO[1] && hm(ieO[1]) <= hm(ieO[0]) && mins < hm(ieO[1]) ? `<div class="hpill" style="display:inline-flex;margin-top:8px"><i class="ti ti-moon"></i> Turno di ieri in corso fino alle ${ieO[1]}</div>` : '';
   const lavora = x => x && x.tipo === 'turno', P = !lavora(O.x) && !lavora(D.x) ? prossimoTurno() : null;
-  const box = (L, Z, ds, on) => { const pc = on ? 'background:var(--pri-l);color:var(--pri-d)' : '', pl = [Z.x && Z.x.sigla && Z.x.tipo === 'turno' ? Z.x.sigla : '', Z.sub, Z.x && Z.x.mr ? 'Mancato riposo' : '', Z.x && Z.x.str ? '+' + strHM(Z.x.str) + ' straord.' : '', festivo(ds) ? '🎉 ' + festivo(ds) : ''].filter(Boolean);
-    return `<div style="flex:1;min-width:0;padding:12px;border-radius:18px;${on ? 'background:#fff;color:var(--pri-d)' : 'background:rgba(255,255,255,.15);box-shadow:inset 0 0 0 1px rgba(255,255,255,.25)'}"><div style="font-size:11px;font-weight:900;letter-spacing:.6px;text-transform:uppercase;opacity:.75">${L} · ${GG[parse(ds).getDay()]} ${+ds.slice(8)}</div>
+  const box = (L, Z, ds, on) => { const pc = on ? 'background:#ECEBFF;color:#2F2A8A' : '', pl = [Z.x && Z.x.sigla && Z.x.tipo === 'turno' ? Z.x.sigla : '', Z.sub, Z.x && Z.x.mr ? 'Mancato riposo' : '', Z.x && Z.x.str ? '+' + strHM(Z.x.str) + ' straord.' : '', festivo(ds) ? '🎉 ' + festivo(ds) : ''].filter(Boolean);
+    return `<div style="flex:1;min-width:0;padding:12px;border-radius:18px;${on ? 'background:#fff;color:#2F2A8A' : 'background:rgba(255,255,255,.15);box-shadow:inset 0 0 0 1px rgba(255,255,255,.25)'}"><div style="font-size:11px;font-weight:900;letter-spacing:.6px;text-transform:uppercase;opacity:.75">${L} · ${GG[parse(ds).getDay()]} ${+ds.slice(8)}</div>
       <div style="font-size:${Z.a ? 22 : 19}px;font-weight:900;line-height:1.15;margin-top:4px">${Z.a ? `${Z.a}<span style="font-size:15px;opacity:.7">–${Z.b}</span>` : esc(Z.tit)}</div>${pl.length ? `<div class="row" style="gap:5px;margin-top:6px;flex-wrap:wrap">${pl.map(v => `<span class="hpill" style="${pc}">${esc(v)}</span>`).join('')}</div>` : ''}</div>`; };
   return `<div class="hero" style="position:relative;overflow:hidden"><div class="lab">${saluto}${nome ? ', ' + esc(nome) : ''} 👋</div><div style="font-size:20px;font-weight:900;margin-top:2px">${GGL[parse(t).getDay()]} ${+t.slice(8)} ${MESI[+t.slice(5, 7) - 1]} ${t.slice(0, 4)}</div>${ieri}
     <div class="row" style="gap:10px;margin-top:14px;align-items:stretch">${box('Oggi', O, t, 1)}${box('Domani', D, dm, 0)}</div>
@@ -1197,13 +1197,13 @@ $('#sheetIn').addEventListener('input', e => { if (e.target.id && e.target.id.st
 
 /* ============ accesso e avvio ============ */
 const FBV = '10.14.1';
-function screenLogin(msg) { $('#nav').style.display = 'none';
+function screenLogin(msg) { $('#nav').style.display = 'none'; document.body.classList.add('nonav');
   $('#app').innerHTML = `<div class="login"><div class="logo"><i class="ti ti-file-dollar"></i></div><h1 style="text-align:center">Busta Chiara</h1><p class="sub" style="text-align:center;margin-bottom:8px">Turni, buste paga e controllo di notturni, festivi e domeniche.<br>Ognuno con il suo account: i tuoi dati li vedi solo tu.</p>
   <button class="btn" data-a="gLogin"><i class="ti ti-brand-google"></i>Entra con Google</button>
   <div class="small" style="text-align:center;margin:4px 0">oppure con email</div>
   <input id="lEm" type="email" placeholder="nome@email.it" autocomplete="email"><input id="lPw" type="password" placeholder="Password (almeno 6 caratteri)" autocomplete="current-password">
   <div id="lErr">${msg ? `<p class="err">${esc(msg)}</p>` : ''}</div>
-  <div class="row"><button class="btn" data-a="eLogin" style="background:var(--ink)">Entra</button><button class="btn ghost" data-a="eSignup">Registrati</button></div>
+  <div class="row"><button class="btn" data-a="eLogin" style="background:var(--ink);color:var(--bg)">Entra</button><button class="btn ghost" data-a="eSignup">Registrati</button></div>
   <button class="small" data-a="eReset" style="margin-top:4px;text-decoration:underline">Password dimenticata?</button>
   <button class="small" data-a="prova" style="margin-top:14px;text-decoration:underline">Prova senza account (i dati restano solo su questo telefono)</button></div>`; }
 const fbMsg = e => ({ 'auth/invalid-email': 'Email non valida', 'auth/too-many-requests': 'Troppi tentativi: riprova tra qualche minuto', 'auth/network-request-failed': 'Niente connessione: riprova', 'auth/invalid-credential': 'Email o password non corrette', 'auth/wrong-password': 'Password non corretta', 'auth/user-not-found': 'Nessun account con questa email', 'auth/email-already-in-use': 'Email già registrata: usa Entra', 'auth/weak-password': 'La password deve avere almeno 6 caratteri', 'auth/unauthorized-domain': 'Dominio non autorizzato in Firebase (Authentication › Impostazioni › Domini autorizzati)', 'auth/popup-closed-by-user': 'Accesso annullato', 'auth/operation-not-allowed': 'Questo tipo di accesso non è attivo in Firebase' }[e.code] || e.message || String(e));
