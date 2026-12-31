@@ -1,7 +1,7 @@
 'use strict';
 /* Busta Chiara — turni, buste paga e controllo della busta sui turni (ASM Taormina).
    Ognuno entra con il proprio account: i dati stanno in Firestore sotto users/{uid}. */
-const VER = '1.20.0';
+const VER = '1.21.0';
 
 /* ============ utilità ============ */
 const $ = s => document.querySelector(s);
@@ -117,6 +117,7 @@ const TABS = [['turni', 'Turni', 'ti-calendar-time'], ['buste', 'Buste paga', 't
 const hdr = (t, s, ic) => `<div class="hd"><div class="hic"><i class="ti ${ic}"></i></div><div class="sp"><h1>${t}</h1><p class="sub">${s}</p></div><button class="ib" data-guida="${GUIDA_TAB[S.ui.tab] || 0}" aria-label="Come funziona" title="Come funziona" style="background:var(--pri-l);color:var(--pri-d)"><i class="ti ti-help"></i></button></div>`;
 function render() {
   if (!S.ready) return;
+  calPubblica();
   if (navLast && navLast.tab !== S.ui.tab && !navPop) { navStack.push(navLast); if (navStack.length > 30) navStack.shift(); arma(); } navPop = false; navLast = { tab: S.ui.tab, pgM: S.ui.pgM, tMese: S.ui.tMese }; try { localStorage.setItem('busta-vista', JSON.stringify({ tab: S.ui.tab, pgM: S.ui.pgM, tMese: S.ui.tMese, bpY: S.ui.bpY })); } catch (e) { } // dopo un aggiornamento della pagina si riparte da qui
   const tab = S.ui.tab, ap = apertiCount(), tc = tmDaChiudere().length;
   $('#nav').style.display = '';
@@ -245,7 +246,7 @@ SCREENS.turni = () => {
     tmCard(mk) +
     `<button class="btn" data-a="turniFoto"><i class="ti ti-camera"></i>Leggi i turni dalla foto del foglio</button>
     <div class="gr2" style="margin-top:8px"><button class="btn ghost" data-a="tNew" style="margin:0"><i class="ti ti-plus"></i>Segna giorni</button><button class="btn ghost" data-a="tgCerca" style="margin:0"><i class="ti ti-calendar-search"></i>Che turno avevo?</button></div>
-    <button class="btn ghost" data-a="calendario" style="margin-top:8px"><i class="ti ti-calendar-plus"></i>Turni nel calendario del telefono</button>
+    <div class="gr2" style="margin-top:8px"><button class="btn ghost" data-a="statistiche" style="margin:0"><i class="ti ti-chart-bar"></i>Statistiche</button><button class="btn ghost" data-a="calendario" style="margin:0"><i class="ti ti-calendar-plus"></i>Nel calendario</button></div>
     <p class="small" style="text-align:center;margin-top:10px">Tocca un giorno per cambiarlo o per segnare lo <b>straordinario</b> (es. 2:53).</p>` + prossimeFeste() +
     (arch.length ? `<div class="sec"><i class="ti ti-archive"></i>Mesi chiusi</div><div class="card">${arch.map(k => { const B = bpMese(k), Dd = B && (B.voci || []).length && !pgOff(k) ? pgDiff(k) : null; return `<button class="li" data-tmscheda="${k}" style="width:100%;text-align:left"><span class="mbtn" style="background:var(--green-l);color:var(--green-d)">${MESI3[+k.slice(5) - 1]}<small>${k.slice(0, 4)}</small></span><span class="sp"><b>${tmNomeU(k)}</b><span class="small" style="display:block">${tmDoc(k).foglio ? 'foglio · ' : ''}${B ? 'busta ' + (num(B.netto) ? eur(B.netto) : 'caricata') : 'busta da caricare'}</span></span>${Dd ? Dd.K.length ? `<span class="pl" style="background:${PG_ST[pgSt(k).st][1]};color:${PG_ST[pgSt(k).st][2]}">${PG_ST[pgSt(k).st][0]}</span>` : `<span class="pl" style="background:var(--green-l);color:var(--green-d)">torna</span>` : ''}<i class="ti ti-chevron-right" style="color:var(--ink3)"></i></button>`; }).join('')}</div>` : '') + `</div></div>`;
 };
@@ -955,14 +956,70 @@ function icsFile() { const c = cfg(), prima = +(c.promPrima ?? 60), t = today(),
     ev.push(`BEGIN:VEVENT\r\nUID:busta-chiudi-${ym}@buste\r\nDTSTAMP:${st}\r\nDTSTART;TZID=Europe/Rome:${icsD(f, '20:00')}\r\nDTEND;TZID=Europe/Rome:${icsD(f, '20:15')}\r\nSUMMARY:${icsEsc('Busta Chiara: controlla e chiudi i turni di ' + MESI[m - 1].toLowerCase())}\r\n${alarm(1, 'Controlla e chiudi i turni del mese')}END:VEVENT\r\n`);
     ev.push(`BEGIN:VEVENT\r\nUID:busta-carica-${ym}@buste\r\nDTSTAMP:${st}\r\nDTSTART;TZID=Europe/Rome:${icsD(gbD, '18:00')}\r\nDTEND;TZID=Europe/Rome:${icsD(gbD, '18:15')}\r\nSUMMARY:${icsEsc('Busta Chiara: carica la busta paga di ' + MESI[m - 1].toLowerCase())}\r\n${alarm(1, 'Carica la busta paga e controllala')}END:VEVENT\r\n`); }
   return `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Busta Chiara//IT\r\nCALSCALE:GREGORIAN\r\nX-WR-CALNAME:Turni ASM\r\nX-WR-TIMEZONE:Europe/Rome\r\nBEGIN:VTIMEZONE\r\nTZID:Europe/Rome\r\nBEGIN:STANDARD\r\nDTSTART:19701025T030000\r\nRRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nEND:STANDARD\r\nBEGIN:DAYLIGHT\r\nDTSTART:19700329T020000\r\nRRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\nEND:DAYLIGHT\r\nEND:VTIMEZONE\r\n${ev.join('')}END:VCALENDAR\r\n`; }
-function calendario() { const c = cfg();
-  openForm({ title: 'Turni nel calendario del telefono', saveLabel: 'Scarica il file del calendario',
+function calFile() { const c = cfg();
+  openForm({ title: 'Avvisi e file del calendario', saveLabel: 'Salva e scarica il file',
     extra: `<div class="card small" style="font-size:13.5px"><b>Come funziona</b><ol style="margin:6px 0 0;padding-left:18px"><li>Scarichi il file con i tuoi turni (dal mese scorso in poi).</li><li><b>iPhone</b>: aprilo e tocca <b>Aggiungi tutto</b>. <b>Android</b>: aprilo con Google Calendar (o importalo da calendar.google.com › Impostazioni › Importa).</li><li>Quando escono turni nuovi, riscaricalo: i turni già presenti vengono aggiornati.</li></ol></div>`,
     fields: [{ k: 'promPrima', l: 'Avvisami prima di ogni turno', type: 'seg', opts: [['0', 'No'], ['30', '30 min'], ['60', '1 ora'], ['120', '2 ore'], ['720', 'La sera prima']] },
       { k: 'promMese', l: 'Promemoria del mese (chiudi i turni a fine mese, carica la busta il giorno dopo)', type: 'seg', opts: [['si', 'Sì'], ['no', 'No']] }],
     val: { promPrima: String(c.promPrima ?? 60), promMese: c.promMese === false ? 'no' : 'si' },
-    onSave: v => { cfgSet({ promPrima: +v.promPrima, promMese: v.promMese !== 'no' }); setTimeout(() => { const b = new Blob([icsFile()], { type: 'text/calendar' }), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'Turni ASM.ics'; document.body.appendChild(a); a.click(); setTimeout(() => a.remove(), 2000); toast('File del calendario scaricato: aprilo per aggiungere i turni'); }, 80); } }); }
+    onSave: v => { cfgSet({ promPrima: +v.promPrima, promMese: v.promMese !== 'no' }); setTimeout(() => calPubblica(true), 200); setTimeout(() => { const b = new Blob([icsFile()], { type: 'text/calendar' }), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'Turni ASM.ics'; document.body.appendChild(a); a.click(); setTimeout(() => a.remove(), 2000); toast('File del calendario scaricato: aprilo per aggiungere i turni'); }, 80); } }); }
 /* in app: dal giorno in cui arriva la busta, finché non la carichi */
+/* calendario da abbonare: l'app pubblica i turni in cal/{codice}; Google e iPhone lo rileggono da soli */
+const calUrl = c => `${location.origin}/api/cal/${c}.ics`;
+let calSig = '', calT = null;
+function calPubblica(forza) { const c = cfg(); if (S.mode !== 'cloud' || !c.calCode || !S.user) return; const sig = `${c.calCode}|${c.promPrima}|${c.promMese}|${S.turni.length}|${S.turni.reduce((a, x) => a + (+x.t || 0) + (x.data || '').length, 0)}|${today()}`;
+  if (!forza && sig === calSig) return; calSig = sig; clearTimeout(calT);
+  calT = setTimeout(() => firebase.firestore().collection('cal').doc(c.calCode).set({ uid: S.user.uid, ics: icsFile(), t: Date.now() }).catch(e => { calSig = ''; console.warn('calendario', e); }), forza ? 0 : 4000); }
+function calNuovo() { const a = new Uint8Array(18); crypto.getRandomValues(a); return Array.from(a, b => 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'[b % 56]).join('') + Date.now().toString(36).slice(-4); }
+async function calAttiva(rigenera) { const c = cfg(), old = c.calCode;
+  if (old && rigenera && !confirm('Creo un link nuovo: quello vecchio smette di funzionare e dovrai riaggiungere il calendario sui telefoni. Vado?')) return;
+  const code = calNuovo(); await cfgSet({ calCode: code }); if (old) firebase.firestore().collection('cal').doc(old).delete().catch(() => { }); calPubblica(true); setTimeout(calendario, 300); }
+async function calSpegni() { const c = cfg(); if (!confirm('Spengo il calendario: i telefoni dove l\'hai aggiunto non riceveranno più i turni. Vado?')) return; if (c.calCode) firebase.firestore().collection('cal').doc(c.calCode).delete().catch(() => { }); await cfgSet({ calCode: '' }); calendario(); }
+function calendario() { const c = cfg(), on = S.mode === 'cloud' && c.calCode, u = on ? calUrl(c.calCode) : '', wc = u.replace(/^https?:/, 'webcal:');
+  sheet(`<div class="row" style="margin-bottom:10px"><h2 class="sp">Turni nel calendario</h2><button class="ib" data-a="sheetClose" aria-label="Chiudi"><i class="ti ti-x"></i></button></div>
+    ${S.mode !== 'cloud' ? `<div class="card small">Il calendario che si aggiorna da solo funziona con l'accesso (Google o email). In modalità prova puoi scaricare il file qui sotto.</div>` : !on ? `<div class="card"><div class="row" style="gap:10px"><i class="ti ti-refresh" style="font-size:26px;color:var(--pri)"></i><span class="sp"><b>Calendario che si aggiorna da solo</b><span class="small" style="display:block">Un link da aggiungere una volta a Google Calendar o al Calendario di iPhone: quando segni turni nuovi nell'app, compaiono da soli. Puoi darlo anche a chi vuoi che veda i tuoi turni.</span></span></div><button class="btn" data-a="calAttiva" style="margin:12px 0 0"><i class="ti ti-link"></i>Crea il link del calendario</button></div>`
+      : `<div class="card"><div class="row" style="gap:10px;margin-bottom:10px"><i class="ti ti-circle-check" style="font-size:26px;color:var(--green)"></i><span class="sp"><b>Calendario attivo</b><span class="small" style="display:block">Aggiungilo una volta sola: poi si aggiorna da solo.</span></span></div>
+        <a class="btn" href="https://calendar.google.com/calendar/render?cid=${encodeURIComponent(wc)}" target="_blank" rel="noopener" style="margin:0 0 8px;text-decoration:none"><i class="ti ti-brand-google"></i>Aggiungi a Google Calendar</a>
+        <a class="btn ghost" href="${esc(wc)}" style="margin:0 0 8px;text-decoration:none"><i class="ti ti-brand-apple"></i>Aggiungi al Calendario di iPhone</a>
+        <button class="btn ghost" data-calcopia="${esc(u)}" style="margin:0"><i class="ti ti-copy"></i>Copia il link</button>
+        <p class="small" style="margin:10px 2px 0">Google aggiorna i calendari abbonati ogni qualche ora (non subito); iPhone di solito ogni ora: puoi sceglierlo in Impostazioni › Calendario › Account › Recupero dati.<br>Chi ha il link vede i tuoi turni: dallo solo a chi vuoi.</p>
+        <div class="gr2" style="margin-top:10px"><button class="btn ghost" data-a="calRigenera" style="margin:0"><i class="ti ti-refresh"></i>Cambia link</button><button class="btn ghost" data-a="calSpegni" style="margin:0;color:var(--red-d)"><i class="ti ti-link-off"></i>Spegni</button></div></div>`}
+    <div class="sec"><i class="ti ti-bell"></i>Avvisi e file</div><button class="li card" data-a="calFile" style="width:100%;text-align:left;gap:10px"><i class="ti ti-download" style="font-size:22px;color:var(--pri)"></i><span class="sp"><b>Avvisi prima dei turni e file da scaricare</b><span class="small" style="display:block">avviso ${+(c.promPrima ?? 60) ? (+(c.promPrima ?? 60) >= 720 ? 'la sera prima' : `${c.promPrima ?? 60} min prima`) : 'spento'} · promemoria del mese ${c.promMese === false ? 'spenti' : 'accesi'}</span></span><i class="ti ti-chevron-right"></i></button>`); }
+/* ============ statistiche dell'anno ============ */
+function statAnno(y, finoA) { const M = [], fasce = { m: 0, p: 0, n: 0 }, sig = {}; let ore = 0, serie = 0, maxS = 0, maxSDa = '', curDa = '';
+  for (let m = 1; m <= 12; m++) { const ym = `${y}-${pad(m)}`; if (preAssM(ym)) { M.push(null); continue; } const R = pgCalc(ym); let oreM = 0, notti = 0;
+    R.giorni.forEach(r => { if (finoA && r.ds.slice(5) > finoA) return; const x = r.x;
+      if (x.tipo === 'turno' && x.ore.length) { x.ore.forEach(o => { const [a, b] = o.split('–'); let d = hm(b) - hm(a); if (d <= 0) d += 1440; oreM += d / 60; }); oreM += +x.str || 0;
+        const h = +x.ore[0].slice(0, 2); if (h < 11) fasce.m++; else if (h < 17) fasce.p++; else fasce.n++; if (r.not >= 2) notti++;
+        if (x.sigla) sig[x.sigla] = (sig[x.sigla] || 0) + 1; if (!serie) curDa = r.ds; serie++; if (serie > maxS) { maxS = serie; maxSDa = curDa; } }
+      else if (x.tipo !== 'fuori') serie = 0; });
+    const lim = finoA ? R.giorni.filter(r => r.ds.slice(5) <= finoA) : R.giorni, cnt = f => lim.filter(f).length;
+    M.push({ ym, gg: cnt(r => r.x.tipo === 'turno' && r.x.ore.length), not: Math.round(lim.reduce((a, r) => a + r.not, 0) * 10) / 10, dom: cnt(r => r.dom), fest: cnt(r => r.fe), str: Math.round(lim.reduce((a, r) => a + (+r.str || 0), 0) * 100) / 100, mr: cnt(r => r.mr), fer: cnt(r => r.x.tipo === 'ferie'), rip: cnt(r => r.x.tipo === 'riposo'), notti, ore: Math.round(oreM * 10) / 10 }); ore += oreM; }
+  const T = k => M.reduce((a, r) => a + (r ? r[k] : 0), 0), top = Object.entries(sig).sort((a, b) => b[1] - a[1]).slice(0, 4);
+  return { y, M, tot: { gg: T('gg'), ore: Math.round(ore), not: Math.round(T('not') * 10) / 10, notti: T('notti'), dom: T('dom'), fest: T('fest'), str: Math.round(T('str') * 100) / 100, mr: T('mr'), fer: T('fer'), rip: T('rip') }, fasce, top, maxS, maxSDa }; }
+const ST_MET = [['gg', 'Giorni', 'ti-briefcase', 'pri'], ['not', 'Ore notte', 'ti-moon', 'purple'], ['dom', 'Domeniche', 'ti-sun', 'amber'], ['fest', 'Festivi', 'ti-confetti', 'red'], ['str', 'Straord.', 'ti-clock-plus', 'teal'], ['ore', 'Ore', 'ti-hourglass', 'blue']];
+function statistiche(y0) { const anni = [...new Set(S.turni.filter(x => x.tipo !== 'fuori').map(x => +(x.data || '').slice(0, 4)))].filter(Boolean).sort((a, b) => b - a); if (!anni.length) { toast('Segna qualche turno per vedere le statistiche'); return; }
+  const y = y0 && anni.includes(y0) ? y0 : anni[0], cy = +today().slice(0, 4), fino = y === cy ? today().slice(5) : null, A = statAnno(y), P = anni.includes(y - 1) ? statAnno(y - 1, fino) : null, met = S.ui.stMet || 'gg', mm = ST_MET.find(m => m[0] === met), mLav = X => X.M.filter(r => r && r.gg).length, Pok = P && mLav(P) >= mLav(A);
+  const dl = (a, b) => { if (!Pok || !b) return ''; const d = Math.round((a - b) / b * 100); return d ? `<span style="font-size:11px;font-weight:800;color:var(--${d > 0 ? 'green' : 'red'}-d)">${d > 0 ? '▲' : '▼'}${Math.abs(d)}%</span>` : '<span style="font-size:11px;opacity:.6">=</span>'; };
+  const kpi = (v, l, ic, c, k) => `<div class="kpi" style="background:var(--${c}-l)"><i class="ti ${ic}" style="color:var(--${c}-d)"></i><b style="color:var(--${c}-d)">${v}</b><span>${l} ${k ? dl(A.tot[k], P && P.tot[k]) : ''}</span></div>`;
+  const vals = A.M.map(r => r ? r[met] : 0), mx = Math.max(1, ...vals), best = vals.indexOf(Math.max(...vals)), F = A.fasce, Ft = F.m + F.p + F.n || 1, fmt = v => met === 'str' ? strHM(v) : fq(v);
+  sheet(`<div class="row" style="margin-bottom:10px"><h2 class="sp">Statistiche</h2><button class="ib" data-a="sheetClose" aria-label="Chiudi"><i class="ti ti-x"></i></button></div>
+    <div class="seg" style="margin-bottom:12px">${anni.map(a => `<button type="button" data-stanno="${a}" class="${a === y ? 'on' : ''}">${a}</button>`).join('')}</div>
+    <div class="kpis" style="grid-template-columns:repeat(3,minmax(0,1fr))">${kpi(A.tot.gg, 'giorni', 'ti-briefcase', 'pri', 'gg')}${kpi(A.tot.ore, 'ore', 'ti-hourglass', 'blue', 'ore')}${kpi(fq(A.tot.not), 'ore notte', 'ti-moon', 'purple', 'not')}${kpi(A.tot.dom, 'domeniche', 'ti-sun', 'amber', 'dom')}${kpi(A.tot.fest, 'festivi', 'ti-confetti', 'red', 'fest')}${kpi(strHM(A.tot.str) || '0', 'straord.', 'ti-clock-plus', 'teal', 'str')}</div>
+    ${P && !Pok ? `<p class="small" style="margin:-4px 2px 10px">Nessun confronto con il ${y - 1}: quell'anno hai lavorato solo ${mLav(P)} ${mLav(P) === 1 ? 'mese' : 'mesi'}.</p>` : ''}${Pok ? `<p class="small" style="margin:-4px 2px 10px">Frecce: confronto con il ${y - 1}${fino ? ` nello stesso periodo (fino al ${+fino.slice(3)} ${MESI3[+fino.slice(0, 2) - 1].toLowerCase()})` : ''}.</p>` : ''}
+    <div class="card"><div class="seg" style="margin:0 0 12px;flex-wrap:wrap">${ST_MET.map(m => `<button type="button" data-stmet="${m[0]}|${y}" class="${m[0] === met ? 'on' : ''}" style="font-size:12.5px;padding:7px 9px">${m[1]}</button>`).join('')}</div>
+      <div style="display:flex;align-items:flex-end;gap:4px;height:150px">${A.M.map((r, i) => `<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%">${r && vals[i] ? `<span style="font-size:10px;font-weight:800;color:var(--ink2);margin-bottom:2px">${fmt(vals[i])}</span>` : ''}<div style="width:100%;border-radius:6px 6px 3px 3px;height:${r ? Math.max(vals[i] ? 4 : 0, vals[i] / mx * 118) : 0}px;background:${i === best && vals[i] ? `var(--${mm[3]})` : `var(--${mm[3]}-l)`}"></div></div>`).join('')}</div>
+      <div style="display:flex;gap:4px;margin-top:4px">${MESI3.map(m => `<span style="flex:1;text-align:center;font-size:10.5px;font-weight:800;color:var(--ink3)">${m[0]}</span>`).join('')}</div>
+      ${vals[best] ? `<p class="small" style="margin:8px 0 0">Il mese con più ${mm[1].toLowerCase()}: <b>${MESI[best]}</b> (${fmt(vals[best])}).</p>` : ''}</div>
+    <div class="sec"><i class="ti ti-chart-pie"></i>Che turni fai</div><div class="card"><div style="display:flex;height:16px;border-radius:9px;overflow:hidden">${[['m', 'amber'], ['p', 'blue'], ['n', 'purple']].map(([k, c]) => F[k] ? `<div style="width:${F[k] / Ft * 100}%;background:var(--${c})"></div>` : '').join('')}</div>
+      <div class="row" style="gap:12px;margin-top:8px;flex-wrap:wrap;font-size:13px;font-weight:700">${[['m', 'Mattina', 'amber'], ['p', 'Pomeriggio', 'blue'], ['n', 'Sera e notte', 'purple']].map(([k, l, c]) => `<span><i class="ti ti-point-filled" style="color:var(--${c})"></i>${l} ${Math.round(F[k] / Ft * 100)}% (${F[k]})</span>`).join('')}</div>
+      ${A.top.length ? `<p class="small" style="margin:10px 0 0">Sigle più frequenti: ${A.top.map(([k, n]) => `<b>${esc(k)}</b> ${n}`).join(' · ')}</p>` : ''}</div>
+    <div class="sec"><i class="ti ti-trophy"></i>Curiosità</div><div class="card" style="padding:4px 14px">
+      <div class="dd"><span class="sp">Giorni di lavoro di fila (record)</span><b>${A.maxS}${A.maxSDa ? ` <span class="small">dal ${fdate(A.maxSDa)}</span>` : ''}</b></div>
+      <div class="dd"><span class="sp">Turni con almeno 2 ore di notte</span><b>${A.tot.notti}</b></div>
+      <div class="dd"><span class="sp">Mancati riposi</span><b>${A.tot.mr}</b></div>
+      <div class="dd"><span class="sp">Riposi · ferie</span><b>${A.tot.rip} · ${A.tot.fer}</b></div>
+      <div class="dd" style="border:none"><span class="sp">Media ore per giorno lavorato</span><b>${A.tot.gg ? fq(Math.round(A.tot.ore / A.tot.gg * 10) / 10) : '—'}</b></div></div>`); }
 function bustaPromemoria() { return ''; } // ora sta negli avvisi della home
 
 /* ============ riepilogo annuale: Excel e stampa/PDF ============ */
@@ -1016,8 +1073,9 @@ const GUIDA = [
     <p>Puoi riaprire questa guida quando vuoi con il tasto <b>?</b> in alto o da Profilo.</p>`],
   ['ti-sparkles', 'Stima, ferie e calendario', `<p><b>Stima</b>: prima che arrivi la busta, l'app calcola dai turni del mese le voci variabili con le tariffe dell'ultima busta e ti dice circa quanto prenderai.</p>
     <p><b>Ferie e permessi</b>: dalla busta legge quanti giorni di ferie e permessi e quante ore di ex festività ti restano.</p>
-    <p><b>Calendario</b>: da Turni › <i>Turni nel calendario del telefono</i> scarichi i turni con un avviso prima di ciascuno e i promemoria per chiudere il mese e caricare la busta.</p>
-    <p><b>Riepilogo</b>: in Buste paga scarichi l'anno in Excel o lo stampi in PDF.</p>`]
+    <p><b>Calendario</b>: da Turni › <i>Nel calendario</i> crei un link da aggiungere a Google Calendar o all'iPhone: i turni si aggiornano da soli. Puoi anche scaricare il file con gli avvisi.</p>
+    <p><b>Riepilogo</b>: in Buste paga scarichi l'anno in Excel o lo stampi in PDF.</p>
+    <p><b>Statistiche</b>: dai Turni vedi giorni, ore, notti, domeniche, festivi e straordinari mese per mese, con il confronto con l'anno prima.</p>`]
 ];
 function guida(i) { i = Math.max(0, Math.min(GUIDA.length - 1, +i || 0)); const [ic, t, html] = GUIDA[i], last = i === GUIDA.length - 1;
   sheet(`<div class="row" style="margin-bottom:12px"><span class="small sp" style="font-weight:800">Guida · ${i + 1} di ${GUIDA.length}</span><button class="ib" data-a="sheetClose" aria-label="Chiudi"><i class="ti ti-x"></i></button></div>
@@ -1110,6 +1168,9 @@ document.addEventListener('click', e => { const t = e.target; let b; if (history
   if ((b = t.closest('[data-bpattach]'))) { bpAttach(b.dataset.bpattach); return; }
   if ((b = t.closest('[data-file]'))) { fileApri(b.dataset.file); return; }
   if ((b = t.closest('[data-tfrset]'))) { if (b.dataset.tfrset === 'azienda') { cfgSet({ tfrDove: 'azienda', tfrDal: '', tfrAz: 0, tfrPer: [{ dal: '', dove: 'azienda', nome: '' }] }); toast('Il TFR resta in azienda'); } else { cfgSet({ tfrDove: 'fondo' }); tfrScelta(); } return; }
+  if ((b = t.closest('[data-stanno]'))) { statistiche(+b.dataset.stanno); return; }
+  if ((b = t.closest('[data-stmet]'))) { const [m, y] = b.dataset.stmet.split('|'); S.ui.stMet = m; statistiche(+y); return; }
+  if ((b = t.closest('[data-calcopia]'))) { const u = b.dataset.calcopia; (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => toast('Link copiato'), () => prompt('Copia il link', u)); return; }
   if ((b = t.closest('[data-tfrper]'))) { tfrCambio(+b.dataset.tfrper); return; }
   if ((b = t.closest('[data-tfrbusta]'))) { const [id, v] = b.dataset.tfrbusta.split('|'), d = S.buste.find(x => x.id === id); if (d) { DB.upd('buste', id, { tfrDove: v }); d.tfrDove = v; toast(v ? `TFR di ${bpNome(d)}: ${v === 'fondo' ? 'nel fondo' : 'in azienda'}` : 'Torna alla regola generale'); bpView(id); } return; }
   if ((b = t.closest('[data-tfrok]'))) { const d = S.buste.find(x => x.id === b.dataset.tfrok); if (d) { const v = !d.tfrOk; DB.upd('buste', d.id, { tfrOk: v, tfrData: v ? today() : '' }); d.tfrOk = v; d.tfrData = v ? today() : ''; toast(v ? `TFR di ${bpNome(d)} versato` : 'Tolta la spunta'); if ($('#sheet').classList.contains('on')) bpView(d.id); else render(); } return; }
@@ -1124,7 +1185,7 @@ document.addEventListener('click', e => { const t = e.target; let b; if (history
     ({ sheetClose: closeSheet, formSave, formDel: () => { if (!confirm('Eliminare?')) return; const o = sheetCtx; closeSheet(); o.onDelete(); },
       turniFoto, turniFotoCam: () => turniFotoPick(true), turniFotoFile: () => turniFotoPick(false), turniFotoOk, tfLeggi, tfBack: tfStep,
       tfRedo: () => tfReset(true), tfRedoH: () => tfReset(false), tfMan: () => { Object.assign(S.ui.tfImg, { c1: null, cN: null, man: true, cols: null, off: 0 }); tfStep(); }, tgCerca: () => tgCerca(),
-      tNew: () => tForm(), laMiaPaga, rileggiTutte: bpRileggiTutte, calendario, tfrScelta, tfrCambio: () => tfrCambio(), tfrAzForm, pgDal, assForm: () => openForm({ title: 'Data di assunzione', fields: [{ k: 'a', l: 'Sei stato assunto il', type: 'date' }, { k: 'h', type: 'note', l: 'Prima di questa data il calendario è spento, non si segnano turni e non ti chiedo le buste. Lasciala vuota se non vuoi usarla.' }], val: { a: cfg().assunto || '' }, onSave: v => { if (v.a && v.a > today()) return 'La data non può essere nel futuro'; cfgSet({ assunto: v.a || '' }); } }), nomeForm: () => openForm({ title: 'Come sei scritto nel foglio', fields: [{ k: 'n', l: 'Cognome (come nella colonna dei nomi)', req: 1, ph: 'Di Maria' }], val: { n: cfg().nomeFoglio }, onSave: v => { cfgSet({ nomeFoglio: v.n }); } }),
+      tNew: () => tForm(), statistiche: () => statistiche(), laMiaPaga, calFile, calAttiva: () => calAttiva(false), calRigenera: () => calAttiva(true), calSpegni, rileggiTutte: bpRileggiTutte, calendario, tfrScelta, tfrCambio: () => tfrCambio(), tfrAzForm, pgDal, assForm: () => openForm({ title: 'Data di assunzione', fields: [{ k: 'a', l: 'Sei stato assunto il', type: 'date' }, { k: 'h', type: 'note', l: 'Prima di questa data il calendario è spento, non si segnano turni e non ti chiedo le buste. Lasciala vuota se non vuoi usarla.' }], val: { a: cfg().assunto || '' }, onSave: v => { if (v.a && v.a > today()) return 'La data non può essere nel futuro'; cfgSet({ assunto: v.a || '' }); } }), nomeForm: () => openForm({ title: 'Come sei scritto nel foglio', fields: [{ k: 'n', l: 'Cognome (come nella colonna dei nomi)', req: 1, ph: 'Di Maria' }], val: { n: cfg().nomeFoglio }, onSave: v => { cfgSet({ nomeFoglio: v.n }); } }),
       bkMake, bkRestore, bkFile, bkFileLoad: () => pickJson(o => bkApply(o).catch(er => toast(er.message))), casaImport,
       gLogin, eLogin: () => eLogin(false), eSignup: () => eLogin(true), eReset, pwForm, logout: () => { if (confirm('Uscire dall\'account?')) firebase.auth().signOut(); }, goLogin: () => { try { localStorage.removeItem('busta-prova-on'); } catch (er) { } location.reload(); },
       prova: () => { try { localStorage.setItem('busta-prova-on', '1'); } catch (er) { } bootDemo(); } }[a] || (() => {}))(); } });

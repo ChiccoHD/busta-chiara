@@ -14,6 +14,15 @@ service cloud.firestore {
       }
     }
 
+    // Calendario da abbonare: il nome del documento è un codice casuale lungo che conosce solo chi ha il link.
+    // Si legge senza accesso (lo fanno Google Calendar e il Calendario di iPhone), lo scrive solo il proprietario.
+    match /cal/{code} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
     // Backup con codice: il contenuto è cifrato con il codice e il nome del documento è ricavato dal codice.
     // Chiunque abbia fatto l'accesso può leggerlo solo se conosce il nome esatto (nessun elenco);
     // lo crea e lo cancella solo chi lo ha fatto.

@@ -82,12 +82,26 @@ async function leggiBusta(env, img, testo) {
     saldi: r.saldi && typeof r.saldi === 'object' ? r.saldi : null, voci: (Array.isArray(r.voci) ? r.voci : []).slice(0, 40).map(v => ({ descrizione: String(v.descrizione || '').slice(0, 60), quantita: String(v.quantita ?? ''), base: String(v.base ?? ''), importo: String(v.importo ?? '') })) };
 }
 
+let pidCache = '';
+async function calendario(env, origin, code) {
+  const key = await apiKey(env, origin);
+  if (!pidCache) { const r = await env.ASSETS.fetch(new Request(origin + '/firebase-config.js')); const m = (await r.text()).match(/projectId\s*:\s*["']([^"']+)["']/); pidCache = m ? m[1] : ''; }
+  if (!key || !pidCache) return new Response('Calendario non disponibile', { status: 503 });
+  const r = await fetch(`https://firestore.googleapis.com/v1/projects/${pidCache}/databases/(default)/documents/cal/${code}?key=${key}`);
+  const j = await r.json().catch(() => ({})), ics = j.fields && j.fields.ics && j.fields.ics.stringValue;
+  if (!r.ok || !ics) return new Response('Calendario non trovato', { status: 404 });
+  return new Response(ics, { headers: { 'content-type': 'text/calendar; charset=utf-8', 'content-disposition': 'inline; filename="turni.ics"', 'cache-control': 'public, max-age=900' } });
+}
+
 export default {
   async fetch(req, env) {
     const u = new URL(req.url);
     if (!u.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
     try {
       if (u.pathname === '/api/stato') return json({ ok: true, ai: !!env.AI });
+      // calendario da abbonare (Google/Apple): l'app pubblica i turni in cal/{codice}; chi ha il link li legge, senza accesso
+      const cm = u.pathname.match(/^\/api\/cal\/([A-Za-z0-9]{20,40})(?:\.ics)?$/);
+      if (cm && req.method === 'GET') return await calendario(env, u.origin, cm[1]);
       if (req.method !== 'POST') return json({ errore: 'metodo' }, 405);
       const b = await req.json().catch(() => ({})), uid = await whoCalls(env, u.origin, b.idToken);
       if (!uid) return json({ errore: 'Accesso scaduto: esci e rientra' }, 401);
