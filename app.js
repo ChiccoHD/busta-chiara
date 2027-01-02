@@ -1,7 +1,7 @@
 'use strict';
 /* Busta Chiara — turni, buste paga e controllo della busta sui turni (ASM Taormina).
    Ognuno entra con il proprio account: i dati stanno in Firestore sotto users/{uid}. */
-const VER = '1.22.3';
+const VER = '1.23.0';
 
 /* ============ utilità ============ */
 const $ = s => document.querySelector(s);
@@ -244,7 +244,7 @@ SCREENS.turni = () => {
     `<div class="kpis">${[['ti-briefcase', gl, 'giorni di lavoro', 'pri'], ['ti-home', rip, 'riposi', 'green'], ['ti-clock', Math.round(ore / 60), 'ore in turno', 'blue'], ['ti-moon', fq(R.not), 'ore di notturno', 'purple'], ['ti-sun', R.dom, 'domeniche', 'amber'], ['ti-confetti', R.fest, 'festivi', 'red']].map(([ic, v, l, c]) => `<div class="kpi"><i class="ti ${ic}" style="color:var(--${c})"></i><b>${v}</b><span>${l}</span></div>`).join('')}</div>` +
     (R.str ? `<div class="card row" style="gap:10px;background:var(--amber-l);color:var(--amber-d)"><i class="ti ti-clock-plus" style="font-size:26px"></i><span class="sp"><b style="font-size:17px">${strHM(R.str)} di straordinario</b><span class="small" style="display:block;color:inherit">${strTxt(R.str)} nel mese · ${fq(R.str)} ore per il confronto con la busta</span></span></div>` : '') +
     tmCard(mk) +
-    `<button class="btn" data-a="turniFoto"><i class="ti ti-camera"></i>Leggi i turni dalla foto del foglio</button>
+    `<button class="btn" data-a="turniFoto"><i class="ti ti-camera"></i>Leggi i turni dalla foto del foglio</button><button class="small" data-a="xlsImporta" style="display:block;margin:-4px auto 10px;text-decoration:underline"><i class="ti ti-file-spreadsheet"></i> oppure importa da un file Excel (statino)</button>
     <div class="gr2" style="margin-top:8px"><button class="btn ghost" data-a="tNew" style="margin:0"><i class="ti ti-plus"></i>Segna giorni</button><button class="btn ghost" data-a="tgCerca" style="margin:0"><i class="ti ti-calendar-search"></i>Che turno avevo?</button></div>
     <div class="gr2" style="margin-top:8px"><button class="btn ghost" data-a="statistiche" style="margin:0"><i class="ti ti-chart-bar"></i>Statistiche</button><button class="btn ghost" data-a="calendario" style="margin:0"><i class="ti ti-calendar-plus"></i>Nel calendario</button></div>
     <p class="small" style="text-align:center;margin-top:10px">Tocca un giorno per cambiarlo o per segnare lo <b>straordinario</b> (es. 2:53).</p>` + prossimeFeste() +
@@ -854,7 +854,7 @@ async function bkApply(o) { if (!o || o.app !== 'busta-chiara') throw new Error(
   (o.buste || []).forEach(b => { const { id, ...r } = b; DB.set('buste', id, r); nB++; });
   if (o.config) { const { bkId, bkCode, bkData, ...c } = o.config, cur = cfg(); cfgSet({ ...c, legenda: { ...c.legenda, ...cur.legenda }, seg: { ...c.seg, ...cur.seg }, bkId: cur.bkId, bkCode: cur.bkCode, bkData: cur.bkData }); }
   if (o.mesi) { const { id, ...cur } = S.config.mesi || {}; DB.set('config', 'mesi', { ...o.mesi, ...cur }); }
-  closeSheet(); render(); toast(`Ripristinati ${nT} giorni di turni e ${nB} buste`); }
+  closeSheet(); render(); toast(o.msg ? o.msg.replace('{n}', nT) : `Ripristinati ${nT} giorni di turni e ${nB} buste`); }
 async function bkFile() { toast('Preparo il file…'); const o = await bkDati(true), b = new Blob([JSON.stringify(o)], { type: 'application/json' }), a = document.createElement('a');
   a.href = URL.createObjectURL(b); a.download = `busta-chiara-backup-${today()}.json`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 3000); }
 function pickJson(cb) { const fi = document.createElement('input'); fi.type = 'file'; fi.accept = 'application/json,.json'; fi.onchange = async () => { const f = fi.files[0]; if (!f) return; try { cb(JSON.parse(await f.text())); } catch (e) { toast('File non valido: ' + e.message); } }; fi.click(); }
@@ -989,6 +989,54 @@ function nuovaVersione() { if (document.getElementById('nuovaVer')) return; cons
   d.innerHTML = `<button style="display:flex;align-items:center;gap:10px;width:100%;padding:12px 14px;border-radius:18px;background:linear-gradient(135deg,var(--g1),var(--g2));color:#fff;font-weight:800;font-size:14.5px;box-shadow:0 10px 30px rgba(0,0,0,.25);text-align:left"><i class="ti ti-sparkles" style="font-size:24px"></i><span style="flex:1">È disponibile una nuova versione<span style="display:block;font-size:12.5px;font-weight:600;opacity:.9">Tocca per aggiornare l'app</span></span><span style="background:rgba(255,255,255,.25);padding:7px 12px;border-radius:12px">Aggiorna</span></button>`;
   d.style.cssText = 'position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:60;max-width:520px;margin:0 auto';
   d.onclick = () => location.reload(); document.body.appendChild(d); }
+/* ============ import dei turni da Excel (statino mensile ASM, anche più mesi/fogli) ============ */
+const XMESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
+function xlsOre(v) { if (v == null) return 0; if (typeof v === 'number') return v; const t = String(v).toLowerCase().replace(/ore|min/g, '').trim(); if (!t || t === '/' || t === '-') return 0;
+  let m = t.match(/^(?:(\d+)\s*h)?\s*(?:(\d+)\s*m)?$/); if (m && (m[1] || m[2])) return (+m[1] || 0) + (+m[2] || 0) / 60;
+  m = t.match(/^(\d+):(\d{2})/); if (m) return +m[1] + +m[2] / 60; const n = parseFloat(t.replace(',', '.')); return isFinite(n) ? n : 0; }
+function xlsTesto(o, sg) { const t = String(o || '').trim(), k = t.toLowerCase();
+  if (/104/.test(k)) return { tipo: 'permesso', note: '104' }; if (/congedo\s*parent/.test(k)) return { tipo: 'permesso', note: 'Congedo parentale' }; if (/congedo\s*straord/.test(k)) return { tipo: 'permesso', note: 'Congedo straordinario' };
+  if (/riposo\s*agg/.test(k)) return { tipo: 'riposo', note: 'Riposo aggiuntivo' }; if (/^rip/.test(k)) return { tipo: 'riposo', note: '' }; if (/^ferie/.test(k)) return { tipo: 'ferie', note: '' }; if (/^malatt/.test(k)) return { tipo: 'malattia', note: '' }; if (/^perm/.test(k)) return { tipo: 'permesso', note: '' };
+  if (!t || t === '/') { const c = tfCodice0(sg || ''); return sg && c && c.tipo && c.tipo !== 'turno' ? { tipo: c.tipo, note: c.note || '' } : null; }
+  return null; }
+function xlsLeggiFoglio(R, nome) { const out = [], W = []; const cell = v => v == null ? '' : String(v).trim();
+  let ym = ''; R.forEach(r => r.forEach(v => { const m = cell(v).match(/mese\s*:?\s*([a-zàèéìòù]+)\s+(\d{4})/i); if (m && !ym && XMESI.includes(m[1].toLowerCase())) ym = `${m[2]}-${pad(XMESI.indexOf(m[1].toLowerCase()) + 1)}`; }));
+  if (!ym) { const m = nome.toLowerCase().match(/([a-z]+)\D*(\d{4})?/); if (m && XMESI.includes(m[1]) && m[2]) ym = `${m[2]}-${pad(XMESI.indexOf(m[1]) + 1)}`; }
+  const h = R.findIndex(r => r.some(v => /^giorno$/i.test(cell(v)))); if (!ym || h < 0) return { ym, out, W: [`${nome}: non trovo ${!ym ? 'il mese (es. "MESE: Dicembre 2026")' : 'la riga con "Giorno"'}`] };
+  const H = R[h].map(cell), cG = H.findIndex(v => /^giorno$/i.test(v)), cT = H.findIndex(v => /turno/i.test(v)), cO = H.findIndex(v => /orario/i.test(v)); let cS = H.findIndex(v => /straord/i.test(v));
+  const H2 = (R[h + 1] || []).map(cell), sub = H2.findIndex((v, i) => i >= cS && /^ore$/i.test(v)); if (cS >= 0 && sub >= 0) cS = sub;
+  const nG = +tmFine(ym).slice(8), visti = new Set();
+  for (let i = h + 1; i < R.length; i++) { const r = R[i], g = parseInt(cell(r[cG]), 10); if (!(g >= 1 && g <= 31) || String(+cell(r[cG])) !== cell(r[cG]).replace(/\.0+$/, '')) continue;
+    let gg = g; if (visti.has(g) && !visti.has(g + 1) && g < nG) { W.push(`${MESI[+ym.slice(5) - 1]}: il giorno ${g} è scritto due volte, il secondo l'ho preso come ${g + 1}`); gg = g + 1; } visti.add(gg);
+    const ds = `${ym}-${pad(gg)}`, sg0 = cell(r[cT]).replace(/\s+/g, ' ').replace(/^[\/\-]$/, ''), o = cell(r[cO]).replace(/^[\/\-]$/, ''), st = cS >= 0 ? Math.round(xlsOre(r[cS]) * 10000) / 10000 : 0;
+    if (!sg0 && !o) continue; // giorno vuoto ('/'): non in servizio o non segnato
+    const mr = /^mr\b/i.test(sg0), sg = mr ? sg0.replace(/^mr\s*/i, '') : sg0, om = o.match(/(\d{1,2})[:.](\d{2})\s*[-–]\s*(\d{1,2})[:.](\d{2})/);
+    let nt = xlsTesto(om ? '' : o, om ? '' : sg); const tcs = sg && !mr ? tfCodice0(sg) : null; // una sigla di assenza (R, F, 104, CP…) vale anche se accanto è rimasto un orario
+    if (!nt && om && tcs && tcs.tipo && tcs.tipo !== 'turno') { nt = { tipo: tcs.tipo, note: tcs.note || '' }; W.push(`${fdate(ds)} ${ds.slice(0, 4)}: ${sg} con accanto un orario, l'ho preso come ${TT[tcs.tipo][0].toLowerCase()}`); }
+    if (nt && !mr) { out.push({ data: ds, tipo: nt.tipo, ore: '', sigla: tcs && tcs.tipo === nt.tipo ? sg : nt.tipo === 'riposo' && !nt.note ? 'R' : nt.tipo === 'ferie' ? 'F' : nt.note === '104' ? '104' : '', note: nt.note, mr: false, str: st }); continue; }
+    if (om) { let a = +om[1] * 60 + +om[2], b = +om[3] * 60 + +om[4]; if (b <= a) b += 1440; if (st > 0 && b - a > 390) b = a + 390; // turno di 6:30 dall'inizio, il resto è straordinario a parte
+      const e = b % 1440, tc = sg ? tfCodice0(sg) : {}; out.push({ data: ds, tipo: 'turno', ore: `${pad(+om[1])}:${om[2]}-${pad(Math.floor(e / 60))}:${pad(e % 60)}`, sigla: sg, note: mr ? 'Mancato riposo' : (tc && tc.note) || '', mr: mr || !!(tc && tc.mr) || /^(mc|mrc)$/i.test(sg), str: st }); continue; }
+    if (sg) { const tc = tfCodice(sg); if (tc && tc.tipo) { out.push({ data: ds, tipo: tc.tipo, ore: tc.tipo === 'turno' ? tc.ore || '' : '', sigla: sg, note: tc.note || '', mr: !!tc.mr, str: st }); if (tc.tipo === 'turno' && !tc.ore) W.push(`${fdate(ds)}: turno ${sg} senza orario`); continue; } }
+    if (o && o !== '/') W.push(`${fdate(ds)}: non capisco "${o}"`); }
+  return { ym, out, W }; }
+async function xlsImporta() { const f = await new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.xlsx,.xls,.ods,.numbers,.csv'; i.onchange = () => res(i.files[0]); i.click(); }); if (!f) return;
+  if (/\.numbers$/i.test(f.name)) { toast('Da Numbers esporta prima in Excel: File › Esporta in › Excel'); return; }
+  toast('Leggo il file…'); try { if (!window.XLSX) await ldS('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js');
+    const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' }), M = {}, W = [];
+    wb.SheetNames.forEach(n => { const R = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: false, defval: null }), x = xlsLeggiFoglio(R, n); W.push(...x.W); if (x.out.length) (M[x.ym] = M[x.ym] || []).push(...x.out); });
+    const yms = Object.keys(M).sort(); if (!yms.length) { sheet(`<div class="row" style="margin-bottom:10px"><h2 class="sp">Import da Excel</h2><button class="ib" data-a="sheetClose" aria-label="Chiudi"><i class="ti ti-x"></i></button></div><div class="card"><b>Non ho trovato turni nel file.</b><p class="small">Serve un foglio con la scritta "MESE: Dicembre 2026" e una tabella con le colonne Giorno, Turno, Orario (e, se c'è, Straordinario).</p>${W.map(w => `<p class="small">• ${esc(w)}</p>`).join('')}</div>`); return; }
+    const T = yms.flatMap(ym => M[ym]), chiusi = yms.filter(ym => tmDoc(ym).ok), gia = T.filter(t => turnoRec(t.data)).length;
+    const cnt = (L, f) => L.filter(f).length;
+    xlsImporta.T = T;
+    sheet(`<div class="row" style="margin-bottom:10px"><h2 class="sp">Import da Excel</h2><button class="ib" data-a="sheetClose" aria-label="Chiudi"><i class="ti ti-x"></i></button></div>
+      <p class="small" style="margin:0 0 10px">${esc(f.name)} · ${T.length} giorni in ${yms.length} ${yms.length === 1 ? 'mese' : 'mesi'}</p>
+      <div class="card" style="padding:4px 14px">${yms.map(ym => { const L = M[ym]; return `<div class="dd"><span class="sp"><b>${MESI[+ym.slice(5) - 1]} ${ym.slice(0, 4)}</b><span class="small" style="display:block">${cnt(L, t => t.tipo === 'turno')} turni · ${cnt(L, t => t.tipo === 'riposo')} riposi${cnt(L, t => t.tipo === 'ferie') ? ` · ${cnt(L, t => t.tipo === 'ferie')} ferie` : ''}${cnt(L, t => t.note === '104') ? ` · ${cnt(L, t => t.note === '104')} di 104` : ''}${cnt(L, t => t.mr) ? ` · ${cnt(L, t => t.mr)} mancati riposi` : ''}${L.some(t => t.str) ? ` · straord. ${strHM(L.reduce((a, t) => a + (t.str || 0), 0))}` : ''}</span></span><b>${L.length} gg</b></div>`; }).join('')}</div>
+      ${W.length ? `<div class="card" style="background:var(--amber-l);color:var(--amber-d)"><b>Da controllare</b>${W.map(w => `<p class="small" style="margin:4px 0 0;color:inherit">• ${esc(w)}</p>`).join('')}</div>` : ''}
+      ${gia ? `<p class="small" style="margin:0 2px 10px">${gia} ${gia === 1 ? 'giorno è già segnato' : 'giorni sono già segnati'} nell'app: li sostituisco con quelli del file.${chiusi.length ? ` Attenzione: ${chiusi.map(ym => MESI[+ym.slice(5) - 1].toLowerCase()).join(', ')} ${chiusi.length === 1 ? 'è già chiuso' : 'sono già chiusi'}.` : ''}</p>` : ''}
+      <button class="btn" data-a="xlsConferma"><i class="ti ti-check"></i>Importa ${T.length} giorni</button>`);
+  } catch (e) { toast('Non riesco a leggere il file: ' + e.message); } }
+async function xlsConferma() { const T = xlsImporta.T || []; if (!T.length) return; const now = Date.now();
+  await bkApply({ app: 'busta-chiara', msg: 'Importati {n} giorni di turni', turni: T.map(t => ({ id: 'xls-' + t.data, ...t, t: now })) }); xlsImporta.T = null; }
 /* ============ statistiche dell'anno ============ */
 function statAnno(y, finoA) { const M = [], fasce = { m: 0, p: 0, n: 0 }, sig = {}; let ore = 0, serie = 0, maxS = 0, maxSDa = '', curDa = '';
   for (let m = 1; m <= 12; m++) { const ym = `${y}-${pad(m)}`; if (preAssM(ym)) { M.push(null); continue; } const R = pgCalc(ym); let oreM = 0, notti = 0;
@@ -1189,7 +1237,7 @@ document.addEventListener('click', e => { const t = e.target; let b; if (history
     ({ sheetClose: closeSheet, formSave, formDel: () => { if (!confirm('Eliminare?')) return; const o = sheetCtx; closeSheet(); o.onDelete(); },
       turniFoto, turniFotoCam: () => turniFotoPick(true), turniFotoFile: () => turniFotoPick(false), turniFotoOk, tfLeggi, tfBack: tfStep,
       tfRedo: () => tfReset(true), tfRedoH: () => tfReset(false), tfMan: () => { Object.assign(S.ui.tfImg, { c1: null, cN: null, man: true, cols: null, off: 0 }); tfStep(); }, tgCerca: () => tgCerca(),
-      tNew: () => tForm(), statistiche: () => statistiche(), laMiaPaga, calFile, calAttiva: () => calAttiva(false), calRigenera: () => calAttiva(true), calSpegni, rileggiTutte: bpRileggiTutte, calendario, tfrScelta, tfrCambio: () => tfrCambio(), tfrAzForm, pgDal, assForm: () => openForm({ title: 'Data di assunzione', fields: [{ k: 'a', l: 'Sei stato assunto il', type: 'date' }, { k: 'h', type: 'note', l: 'Prima di questa data il calendario è spento, non si segnano turni e non ti chiedo le buste. Lasciala vuota se non vuoi usarla.' }], val: { a: cfg().assunto || '' }, onSave: v => { if (v.a && v.a > today()) return 'La data non può essere nel futuro'; cfgSet({ assunto: v.a || '' }); } }), nomeForm: () => openForm({ title: 'Come sei scritto nel foglio', fields: [{ k: 'n', l: 'Cognome (come nella colonna dei nomi)', req: 1, ph: 'Di Maria' }], val: { n: cfg().nomeFoglio }, onSave: v => { cfgSet({ nomeFoglio: v.n }); } }),
+      tNew: () => tForm(), xlsImporta, xlsConferma, statistiche: () => statistiche(), laMiaPaga, calFile, calAttiva: () => calAttiva(false), calRigenera: () => calAttiva(true), calSpegni, rileggiTutte: bpRileggiTutte, calendario, tfrScelta, tfrCambio: () => tfrCambio(), tfrAzForm, pgDal, assForm: () => openForm({ title: 'Data di assunzione', fields: [{ k: 'a', l: 'Sei stato assunto il', type: 'date' }, { k: 'h', type: 'note', l: 'Prima di questa data il calendario è spento, non si segnano turni e non ti chiedo le buste. Lasciala vuota se non vuoi usarla.' }], val: { a: cfg().assunto || '' }, onSave: v => { if (v.a && v.a > today()) return 'La data non può essere nel futuro'; cfgSet({ assunto: v.a || '' }); } }), nomeForm: () => openForm({ title: 'Come sei scritto nel foglio', fields: [{ k: 'n', l: 'Cognome (come nella colonna dei nomi)', req: 1, ph: 'Di Maria' }], val: { n: cfg().nomeFoglio }, onSave: v => { cfgSet({ nomeFoglio: v.n }); } }),
       bkMake, bkRestore, bkFile, bkFileLoad: () => pickJson(o => bkApply(o).catch(er => toast(er.message))), casaImport,
       gLogin, eLogin: () => eLogin(false), eSignup: () => eLogin(true), eReset, pwForm, logout: () => { if (confirm('Uscire dall\'account?')) firebase.auth().signOut(); }, goLogin: () => { try { localStorage.removeItem('busta-prova-on'); } catch (er) { } location.reload(); },
       prova: () => { try { localStorage.setItem('busta-prova-on', '1'); } catch (er) { } bootDemo(); } }[a] || (() => {}))(); } });
