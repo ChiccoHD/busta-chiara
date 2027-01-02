@@ -1,7 +1,7 @@
 'use strict';
 /* Busta Chiara — turni, buste paga e controllo della busta sui turni (ASM Taormina).
    Ognuno entra con il proprio account: i dati stanno in Firestore sotto users/{uid}. */
-const VER = '1.23.0';
+const VER = '1.23.1';
 
 /* ============ utilità ============ */
 const $ = s => document.querySelector(s);
@@ -244,7 +244,7 @@ SCREENS.turni = () => {
     `<div class="kpis">${[['ti-briefcase', gl, 'giorni di lavoro', 'pri'], ['ti-home', rip, 'riposi', 'green'], ['ti-clock', Math.round(ore / 60), 'ore in turno', 'blue'], ['ti-moon', fq(R.not), 'ore di notturno', 'purple'], ['ti-sun', R.dom, 'domeniche', 'amber'], ['ti-confetti', R.fest, 'festivi', 'red']].map(([ic, v, l, c]) => `<div class="kpi"><i class="ti ${ic}" style="color:var(--${c})"></i><b>${v}</b><span>${l}</span></div>`).join('')}</div>` +
     (R.str ? `<div class="card row" style="gap:10px;background:var(--amber-l);color:var(--amber-d)"><i class="ti ti-clock-plus" style="font-size:26px"></i><span class="sp"><b style="font-size:17px">${strHM(R.str)} di straordinario</b><span class="small" style="display:block;color:inherit">${strTxt(R.str)} nel mese · ${fq(R.str)} ore per il confronto con la busta</span></span></div>` : '') +
     tmCard(mk) +
-    `<button class="btn" data-a="turniFoto"><i class="ti ti-camera"></i>Leggi i turni dalla foto del foglio</button><button class="small" data-a="xlsImporta" style="display:block;margin:-4px auto 10px;text-decoration:underline"><i class="ti ti-file-spreadsheet"></i> oppure importa da un file Excel (statino)</button>
+    `<button class="btn" data-a="turniFoto"><i class="ti ti-camera"></i>Leggi i turni dalla foto del foglio</button><button class="btn ghost" data-a="xlsImporta" style="margin:10px 0 0"><i class="ti ti-file-spreadsheet"></i>Importa i turni da Excel (statino)</button>
     <div class="gr2" style="margin-top:8px"><button class="btn ghost" data-a="tNew" style="margin:0"><i class="ti ti-plus"></i>Segna giorni</button><button class="btn ghost" data-a="tgCerca" style="margin:0"><i class="ti ti-calendar-search"></i>Che turno avevo?</button></div>
     <div class="gr2" style="margin-top:8px"><button class="btn ghost" data-a="statistiche" style="margin:0"><i class="ti ti-chart-bar"></i>Statistiche</button><button class="btn ghost" data-a="calendario" style="margin:0"><i class="ti ti-calendar-plus"></i>Nel calendario</button></div>
     <p class="small" style="text-align:center;margin-top:10px">Tocca un giorno per cambiarlo o per segnare lo <b>straordinario</b> (es. 2:53).</p>` + prossimeFeste() +
